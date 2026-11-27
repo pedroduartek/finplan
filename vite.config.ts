@@ -3,7 +3,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [react()],
-  build: { outDir: 'dist/web', emptyOutDir: true },
+  // The app is served from this computer, so one large bundle costs nothing: no size warning below 1.5 MB.
+  build: { outDir: 'dist/web', emptyOutDir: true, chunkSizeWarningLimit: 1500 },
   server: {
     host: '127.0.0.1',
     port: 4781,
