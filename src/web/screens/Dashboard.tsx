@@ -1,0 +1,138 @@
+import { mdiCalendarCheckOutline } from '@mdi/js';
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { lastClosedMonth, nextMonthToClose } from '../../domain/engine';
+import { monthTooltip, moneyTick, yearTick, yearTicks } from '../components/charts';
+import { Button, Card, Empty, Stat } from '../components/ui';
+import { money, monthLabel, monthShort, percent, signedMoney } from '../format';
+import { chartColor, currentMonth, goTo, GROUP_LABELS } from '../helpers';
+import { useData } from '../store';
+
+export function Dashboard() {
+  const { data, projection, baseScenarioId } = useData();
+  const results = projection(baseScenarioId);
+  const lastMonth = lastClosedMonth(data);
+  const next = nextMonthToClose(data);
+
+  if (!lastMonth) {
+    return (
+      <>
+        <header className="page-header"><div><h1>Painel</h1><p>Ainda não há meses fechados.</p></div></header>
+        <Card>
+          <Empty>Crie as categorias no ecrã Dados e depois feche o primeiro mês para começar o histórico.</Empty>
+          <div className="toolbar">
+            <Button variant="primary" onClick={() => goTo(`mes/${currentMonth()}`)}>Fechar o primeiro mês</Button>
+            <Button onClick={() => goTo('dados')}>Abrir Dados</Button>
+          </div>
+        </Card>
+      </>
+    );
+  }
+
+  const closed = results.filter((r) => r.status === 'closed');
+  const last = closed.at(-1)!;
+  const yearBefore = closed.at(-13);
+  const recent = closed.slice(-12);
+  const sum = (pick: (r: (typeof recent)[number]) => number) => recent.reduce((total, r) => total + pick(r), 0);
+  const recentIncome = sum((r) => r.income);
+  const savingsRate = recentIncome !== 0 ? (sum((r) => r.remaining) + sum((r) => r.invested)) / recentIncome : null;
+
+  const today = currentMonth();
+  const todayOnChart = results.some((r) => r.month === today) ? today : lastMonth;
+  const worth = results.map((r) => ({ month: r.month, ...r.balances }));
+  const flows = recent.map((r) => ({ month: r.month, Rendimento: r.income, Despesas: r.expenses, Investido: r.invested }));
+
+  const expenseCategories = data.categories.filter((c) => c.kind === 'expense');
+  const rows = expenseCategories
+    .map((category) => {
+      const average = recent.reduce((total, r) => total + (r.amounts[category.id] ?? 0), 0) / recent.length;
+      return { category, value: last.amounts[category.id] ?? 0, average };
+    })
+    .filter((row) => !(row.category.archived && row.value === 0 && Math.abs(row.average) < 0.005));
+  const totalAverage = sum((r) => r.expenses) / recent.length;
+
+  return (
+    <>
+      <header className="page-header">
+        <div>
+          <h1>Painel</h1>
+          <p>Situação no fim de {monthLabel(lastMonth)}, o último mês fechado.</p>
+        </div>
+        {next && <Button variant="primary" icon={mdiCalendarCheckOutline} onClick={() => goTo(`mes/${next}`)}>Fechar {monthLabel(next)}</Button>}
+      </header>
+
+      <div className="stats">
+        <Stat
+          label="Património"
+          value={money(last.netWorth)}
+          detail={yearBefore ? `${signedMoney(last.netWorth - yearBefore.netWorth)} em 12 meses` : undefined}
+        />
+        {data.assets.map((asset) => <Stat key={asset.id} label={asset.name} value={money(last.balances[asset.id] ?? 0)} />)}
+        <Stat label={`Taxa de poupança (${recent.length} meses)`} value={percent(savingsRate)} detail="Sobra e investimento sobre o rendimento" />
+        <Stat
+          label="Diferença por explicar"
+          value={last.deviation === null ? 'Sem dados' : signedMoney(last.deviation)}
+          tone={last.deviation !== null && last.deviation < -0.5 ? 'bad' : undefined}
+          detail="Saldo real menos saldo esperado, último mês"
+        />
+      </div>
+
+      <Card title="Património" hint="Valores reais até ao último mês fechado; depois, a projeção do cenário base.">
+        <ResponsiveContainer width="100%" height={320}>
+          <AreaChart data={worth} margin={{ top: 16, right: 16, bottom: 0, left: 8 }}>
+            <CartesianGrid vertical={false} />
+            <XAxis dataKey="month" ticks={yearTicks(worth.map((w) => w.month))} tickFormatter={yearTick} tickLine={false} />
+            <YAxis tickFormatter={moneyTick} tickLine={false} axisLine={false} width={64} />
+            <Tooltip content={monthTooltip(true)} />
+            <Legend itemSorter={null} />
+            {data.assets.map((asset, index) => (
+              <Area key={asset.id} type="monotone" dataKey={asset.id} name={asset.name} stackId="worth" stroke={chartColor(index)} fill={chartColor(index)} fillOpacity={0.55} strokeWidth={2} isAnimationActive={false} />
+            ))}
+            <ReferenceLine x={todayOnChart} stroke="var(--muted)" strokeDasharray="4 4" label={{ value: 'Hoje', position: 'insideTopRight', fill: 'var(--muted)', fontSize: 12 }} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </Card>
+
+      <Card title={`Últimos ${recent.length} meses`} hint="Rendimento, despesas e dinheiro investido em cada mês fechado.">
+        <ResponsiveContainer width="100%" height={280}>
+          <BarChart data={flows} margin={{ top: 8, right: 16, bottom: 0, left: 8 }} barGap={2}>
+            <CartesianGrid vertical={false} />
+            <XAxis dataKey="month" tickFormatter={(month: string) => monthShort(month).slice(0, 3)} tickLine={false} />
+            <YAxis tickFormatter={moneyTick} tickLine={false} axisLine={false} width={64} />
+            <Tooltip content={monthTooltip(false)} cursor={{ fill: 'var(--surface-2)' }} />
+            <Legend itemSorter={null} />
+            <Bar dataKey="Rendimento" fill={chartColor(0)} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+            <Bar dataKey="Despesas" fill={chartColor(1)} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+            <Bar dataKey="Investido" fill={chartColor(2)} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          </BarChart>
+        </ResponsiveContainer>
+      </Card>
+
+      <Card title={`Despesas de ${monthLabel(lastMonth)}`} hint={`Comparadas com a média dos últimos ${recent.length} meses fechados.`}>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr><th>Categoria</th><th>Grupo</th><th className="num">Mês</th><th className="num">Média</th><th className="num">Diferença</th></tr>
+            </thead>
+            <tbody>
+              {rows.map(({ category, value, average }) => (
+                <tr key={category.id}>
+                  <td>{category.name}</td>
+                  <td className="muted-text">{category.group ? GROUP_LABELS[category.group] : ''}</td>
+                  <td className="num">{money(value)}</td>
+                  <td className="num">{money(average)}</td>
+                  <td className={`num ${value - average > 0.5 ? 'bad-text' : value - average < -0.5 ? 'good-text' : ''}`}>{signedMoney(value - average)}</td>
+                </tr>
+              ))}
+              <tr className="total">
+                <td>Total</td><td />
+                <td className="num">{money(last.expenses)}</td>
+                <td className="num">{money(totalAverage)}</td>
+                <td className="num">{signedMoney(last.expenses - totalAverage)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </>
+  );
+}
