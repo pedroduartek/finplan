@@ -1,19 +1,41 @@
 import { mdiCalendarCheckOutline } from '@mdi/js';
+import { useState } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { goalStatus, monthsWaiting } from '../../domain/analysis';
 import { lastClosedMonth, nextMonthToClose } from '../../domain/engine';
 import { monthTooltip, moneyTick, yearTick, yearTicks } from '../components/charts';
-import { Button, Card, Empty, Stat } from '../components/ui';
+import { addMonths } from '../../domain/month';
+import { Button, Card, Empty, Field, Segmented, Stat } from '../components/ui';
 import { money, monthLabel, monthShort, percent, signedMoney } from '../format';
 import { chartColor, currentMonth, goTo, GROUP_LABELS } from '../helpers';
 import { useData } from '../store';
 import { GoalProgress } from './GoalsScreen';
+
+const BACK = ['1', '3', 'all'] as const;
+const AHEAD = ['1', '5', '10', 'all'] as const;
+const years = (value: string): string => (value === 'all' ? 'Tudo' : value === '1' ? '1 ano' : `${value} anos`);
+
+/** A choice kept in this browser. Storage can be missing or blocked, so every access may fail. */
+function useRemembered<T extends string>(key: string, allowed: readonly T[], initial: T): [T, (value: T) => void] {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const stored = localStorage.getItem(key) as T | null;
+      return stored !== null && allowed.includes(stored) ? stored : initial;
+    } catch { return initial; }
+  });
+  return [value, (chosen) => {
+    setValue(chosen);
+    try { localStorage.setItem(key, chosen); } catch { /* the choice lasts for this visit only */ }
+  }];
+}
 
 export function Dashboard() {
   const { data, projection, baseScenarioId } = useData();
   const results = projection(baseScenarioId);
   const lastMonth = lastClosedMonth(data);
   const next = nextMonthToClose(data);
+  const [back, setBack] = useRemembered('finplan.worth.back', BACK, '1');
+  const [ahead, setAhead] = useRemembered('finplan.worth.ahead', AHEAD, '5');
 
   if (!lastMonth) {
     return (
@@ -40,7 +62,9 @@ export function Dashboard() {
 
   const today = currentMonth();
   const todayOnChart = results.some((r) => r.month === today) ? today : lastMonth;
-  const worth = results.map((r) => ({ month: r.month, ...r.balances }));
+  const from = back === 'all' ? '' : addMonths(todayOnChart, -12 * Number(back));
+  const until = ahead === 'all' ? '9999-12' : addMonths(todayOnChart, 12 * Number(ahead));
+  const worth = results.filter((r) => r.month >= from && r.month <= until).map((r) => ({ month: r.month, ...r.balances }));
   const flows = recent.map((r) => ({ month: r.month, Rendimento: r.income, Despesas: r.expenses, Investido: r.invested }));
 
   const expenseCategories = data.categories.filter((c) => c.kind === 'expense');
@@ -101,6 +125,14 @@ export function Dashboard() {
       )}
 
       <Card title="Património" hint="Valores reais até ao último mês fechado; depois, a projeção do cenário base.">
+        <div className="toolbar" style={{ marginBottom: 8 }}>
+          <Field label="Para trás">
+            <Segmented label="Anos para trás" value={back} onChange={setBack} options={BACK.map((value) => ({ value, label: years(value) }))} />
+          </Field>
+          <Field label="Para a frente">
+            <Segmented label="Anos para a frente" value={ahead} onChange={setAhead} options={AHEAD.map((value) => ({ value, label: years(value) }))} />
+          </Field>
+        </div>
         <ResponsiveContainer width="100%" height={320}>
           <AreaChart data={worth} margin={{ top: 16, right: 16, bottom: 0, left: 8 }}>
             <CartesianGrid vertical={false} />
