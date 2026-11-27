@@ -13,7 +13,7 @@ A local household finance planner that replaces the usual budget spreadsheet. It
 - **Plan against actual.** Closing a month keeps what the plan gave for it, so each category can be compared with its plan afterwards.
 - **Year review.** A closed year against the year before and against the plan, what moved net worth (saved, investment gains, unexplained), and what each investment really returned next to the rate you assumed.
 - **Goals.** An emergency fund in months of spending, a balance to reach in an account, or a net worth target, each with progress and the month the projection gets there.
-- **Today's money.** With an inflation rate set, the projection can be shown in today's euros.
+- **Today's money.** With an inflation rate set, the projection can be shown in today's euros. Single years can have their own rate, such as a forecast for next year.
 - **Ranges and "what if".** A band around the projection for higher or lower investment returns, and a table of what one change (a point of growth, 100 € a month) does to net worth over the years.
 
 The interface is in Portuguese (Portugal).

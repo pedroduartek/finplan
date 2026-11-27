@@ -8,15 +8,22 @@ const scaled = (values: Record<string, number>, factor: number): Record<string, 
   Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value * factor]));
 
 /** What one unit of money of a future month is worth in money of the reference month. */
-export function realFactor(month: Month, reference: Month, inflation: number): number {
-  const months = monthIndex(month) - monthIndex(reference);
-  return months <= 0 ? 1 : Math.pow(1 + inflation, -months / 12);
+export function realFactor(month: Month, reference: Month, inflation: number, byYear: Record<string, number> = {}): number {
+  const start = monthIndex(reference);
+  const months = monthIndex(month) - start;
+  if (months <= 0) return 1;
+  // Each month loses a twelfth of the inflation of its own year.
+  let exponent = 0;
+  for (let step = 1; step <= months; step++) {
+    exponent += Math.log1p(byYear[String(Math.floor((start + step) / 12))] ?? inflation);
+  }
+  return Math.exp(-exponent / 12);
 }
 
 /** The same projection in money of the reference month. Months up to the reference are left as they are. */
-export function inRealTerms(results: MonthResult[], reference: Month, inflation: number): MonthResult[] {
+export function inRealTerms(results: MonthResult[], reference: Month, inflation: number, byYear: Record<string, number> = {}): MonthResult[] {
   return results.map((result) => {
-    const factor = realFactor(result.month, reference, inflation);
+    const factor = realFactor(result.month, reference, inflation, byYear);
     if (factor === 1) return result;
     const money = (value: number | null) => (value === null ? null : value * factor);
     return {

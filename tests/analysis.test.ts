@@ -99,6 +99,16 @@ describe('real terms', () => {
     expect(at(real, '2028-11').amounts.food).toBeCloseTo(at(nominal, '2028-11').amounts.food! / 1.02 ** 2, 9);
     expect(at(real, '2028-11').savingsRate).toBe(at(nominal, '2028-11').savingsRate);
   });
+
+  it('uses the inflation of each year that has its own', () => {
+    const byYear = { '2027': 0.05 };
+    expect(realFactor('2026-12', '2026-11', 0.02, byYear)).toBeCloseTo(1.02 ** (-1 / 12), 12);
+    expect(realFactor('2027-12', '2026-11', 0.02, byYear)).toBeCloseTo(1.02 ** (-1 / 12) / 1.05, 12);
+    expect(realFactor('2028-12', '2026-11', 0.02, byYear)).toBeCloseTo(1.02 ** (-13 / 12) / 1.05, 12);
+    const nominal = project(smallData(), 'base');
+    const real = inRealTerms(nominal, '2026-11', 0.02, byYear);
+    expect(at(real, '2027-12').netWorth).toBeCloseTo(at(nominal, '2027-12').netWorth * realFactor('2027-12', '2026-11', 0.02, byYear), 6);
+  });
 });
 
 describe('months waiting to be closed', () => {

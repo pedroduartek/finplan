@@ -26,6 +26,14 @@ export function DataScreen() {
   const [error, setError] = useState<string | null>(null);
   const [horizon, setHorizon] = useState(data.settings.horizon);
   const [inflation, setInflation] = useState(data.settings.inflation);
+  const [byYear, setByYear] = useState<Record<string, number>>(data.settings.inflationByYear ?? {});
+  const firstYear = new Date().getFullYear();
+  const yearChoices = Array.from({ length: Math.max(1, Number(horizon.slice(0, 4)) - firstYear + 1) }, (_, index) => String(firstYear + index));
+  const [ownYear, setOwnYear] = useState(String(firstYear + 1));
+  const [ownRate, setOwnRate] = useState<number | undefined>(undefined);
+  const ownYears = Object.keys(byYear).sort();
+  const settingsChanged = horizon !== data.settings.horizon || inflation !== data.settings.inflation ||
+    JSON.stringify(byYear, ownYears) !== JSON.stringify(data.settings.inflationByYear ?? {}, Object.keys(data.settings.inflationByYear ?? {}).sort());
   const picker = useJsonFile((raw) => { setError(null); setPending(raw); }, setError);
 
   useEffect(() => {
@@ -82,11 +90,37 @@ export function DataScreen() {
         <div className="form-row">
           <Field label="Último mês"><MonthInput label="Horizonte" value={horizon} onChange={setHorizon} /></Field>
           <Field label="Inflação por ano"><NumberInput label="Inflação por ano" width="narrow" scale={100} suffix="%" placeholder="Nenhuma" value={inflation} onChange={setInflation} /></Field>
-          <Button variant="primary" disabled={saving || !horizon || (horizon === data.settings.horizon && inflation === data.settings.inflation)}
-            onClick={() => void update((current) => ({ ...current, settings: { horizon, ...(inflation !== undefined ? { inflation } : {}) } }), `Projeção até ${monthLabel(horizon)}${inflation !== undefined ? ', com inflação definida' : ''}.`)}>
+          <Button variant="primary" disabled={saving || !horizon || !settingsChanged}
+            onClick={() => void update((current) => ({
+              ...current,
+              settings: { horizon, ...(inflation !== undefined ? { inflation, ...(ownYears.length > 0 ? { inflationByYear: byYear } : {}) } : {}) },
+            }), `Projeção até ${monthLabel(horizon)}${inflation !== undefined ? ', com inflação definida' : ''}.`)}>
             Guardar
           </Button>
         </div>
+        {inflation !== undefined && (
+          <>
+            <p className="hint" style={{ marginTop: 12 }}>Anos com inflação própria, por exemplo uma previsão para o ano seguinte. Os restantes usam a inflação por ano.</p>
+            {ownYears.map((year) => (
+              <div key={year} className="toolbar" style={{ marginTop: 6 }}>
+                <span>{year}: {(byYear[year]! * 100).toLocaleString('pt-PT', { maximumFractionDigits: 2 })} %</span>
+                <Button variant="quiet" icon={mdiDeleteOutline} onClick={() => setByYear(Object.fromEntries(Object.entries(byYear).filter(([key]) => key !== year)))}>Remover</Button>
+              </div>
+            ))}
+            <div className="form-row" style={{ marginTop: 8 }}>
+              <Field label="Ano">
+                <select aria-label="Ano com inflação própria" value={ownYear} onChange={(event) => setOwnYear(event.target.value)}>
+                  {yearChoices.map((year) => <option key={year} value={year}>{year}</option>)}
+                </select>
+              </Field>
+              <Field label="Inflação nesse ano"><NumberInput label="Inflação nesse ano" width="narrow" scale={100} suffix="%" value={ownRate} onChange={setOwnRate} /></Field>
+              <Button icon={mdiPlus} disabled={ownRate === undefined}
+                onClick={() => { setByYear({ ...byYear, [ownYear]: ownRate! }); setOwnRate(undefined); }}>
+                Adicionar ano
+              </Button>
+            </div>
+          </>
+        )}
       </Card>
 
       <CategoriesCard />

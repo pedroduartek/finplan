@@ -38,7 +38,9 @@ export function Projection() {
   const today = currentMonth();
   const inflation = data.settings.inflation;
   const real = terms === 'real' && inflation !== undefined;
-  const view = (results: MonthResult[]) => (real ? inRealTerms(results, lastClosed ?? today, inflation) : results);
+  const byYear = data.settings.inflationByYear ?? {};
+  const ownYears = Object.keys(byYear).sort();
+  const view = (results: MonthResult[]) => (real ? inRealTerms(results, lastClosed ?? today, inflation, byYear) : results);
 
   const scenarios = data.scenarios.map((scenario, index) => ({ scenario, color: chartColor(index), results: view(projection(scenario.id)) }));
   const shown = scenarios.filter((s) => !hidden.includes(s.scenario.id));
@@ -122,7 +124,7 @@ export function Projection() {
           <h1>Projeção</h1>
           <p>
             Até {monthLabel(data.settings.horizon)}. Os meses fechados são iguais em todos os cenários.
-            {real && ` Valores futuros em euros de ${monthLabel(lastClosed ?? today)}, com inflação de ${percent(inflation, 2)} por ano.`}
+            {real && ` Valores futuros em euros de ${monthLabel(lastClosed ?? today)}, com inflação de ${percent(inflation, 2)} por ano${ownYears.map((year) => `, ${percent(byYear[year]!, 2)} em ${year}`).join('')}.`}
           </p>
         </div>
         <div className="toolbar">

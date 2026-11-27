@@ -108,6 +108,8 @@ const baseDataSchema = z.object({
     horizon: month,
     /** Expected yearly inflation, used only to show future amounts in today's money. */
     inflation: rate.optional(),
+    /** Years with their own inflation (a forecast, for instance), keyed by "YYYY"; the others use `inflation`. */
+    inflationByYear: z.record(z.string().regex(/^\d{4}$/), rate).optional(),
   }),
   categories: z.array(categorySchema),
   assets: z.array(assetSchema),
