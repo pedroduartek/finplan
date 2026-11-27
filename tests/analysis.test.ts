@@ -175,6 +175,20 @@ describe('real return of investments', () => {
     expect(assumedReturn(data, 'base', 'funds', '2027-01')).toBe(0.12);
     expect(assumedReturn(data, 'base', 'funds', '2026-11')).toBeNull();
   });
+
+  it('does not count the months before any money was invested', () => {
+    const withEmptyMonths = (months: string[]): FinplanData => {
+      const data = smallData();
+      const empty = months.map((month) => ({ month, closed: true, amounts: { salary: 2000, food: 700 }, balances: { cash: 5000, funds: 0 } }));
+      return parseData({ ...data, months: [...empty, ...data.months] });
+    };
+    const one = withEmptyMonths(['2026-09']);
+    const three = withEmptyMonths(['2026-07', '2026-08', '2026-09']);
+    const short = annualisedReturn(one, project(one, 'base'), 'funds')!;
+    const long = annualisedReturn(three, project(three, 'base'), 'funds')!;
+    expect(short.months).toBe(2);
+    expect(long).toEqual(short);
+  });
 });
 
 describe('year review', () => {

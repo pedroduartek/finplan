@@ -11,7 +11,9 @@ import { parseData } from '../src/domain/schema';
  * reproduce every month to the cent. Skipped everywhere else; no private value lives in this repository.
  */
 const dir = process.env.FINPLAN_DIR ?? join(homedir(), '.finplan');
-const dataFile = join(dir, 'finplan.json');
+// The data as it was migrated, kept apart once the live file moves away from the spreadsheet.
+const snapshot = join(dir, 'parity-data.json');
+const dataFile = existsSync(snapshot) ? snapshot : join(dir, 'finplan.json');
 const parityFile = join(dir, 'parity.json');
 const available = process.env.FINPLAN_PARITY !== 'off' && existsSync(dataFile) && existsSync(parityFile);
 

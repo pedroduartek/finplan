@@ -193,7 +193,10 @@ export function assetReturns(data: FinplanData, results: MonthResult[]): AssetRe
 
 /** The yearly rate an investment has really given since the first recorded balance. Null with less than two balances. */
 export function annualisedReturn(data: FinplanData, results: MonthResult[], assetId: string): { rate: number; months: number } | null {
-  const points = observations(data, assetId);
+  const all = observations(data, assetId);
+  // Months with nothing invested yet would dilute the yearly rate, so the count starts at the last empty balance.
+  const firstWithMoney = all.findIndex((p) => p.balance !== 0);
+  const points = all.slice(Math.max(0, firstWithMoney - 1));
   const start = points[0];
   const end = points.at(-1);
   if (!start || !end || start.month === end.month) return null;
