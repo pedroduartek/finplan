@@ -36,12 +36,19 @@ export function exampleData(): FinplanData {
     const invested = (amounts['funds-contribution'] ?? 0) + (amounts['pension-contribution'] ?? 0);
     // A small unexplained difference every month, as in real life.
     cash += income - spent - invested - ((i * 29) % 70);
-    funds = (funds + 200) * (moy === 12 ? 1.04 : 1);
+    funds = (funds + 200) * (1.002 + ((i * 7) % 5) / 1000);
     pension = (pension + (amounts['pension-contribution'] ?? 0)) * (moy === 12 ? 1.02 : 1);
+    const planned: Record<string, number> = {
+      'salary-a': 2100, 'salary-b': 1650, rent: 950, groceries: 500, utilities: 225, leisure: 340, 'funds-contribution': 200,
+    };
+    if (moy === 6 || moy === 12) planned['holiday-pay'] = 2100;
+    if (moy === 3) planned.insurance = 400;
+    if (moy === 12) planned['pension-contribution'] = 1500;
     months.push({
       month,
       closed: true,
       amounts,
+      planned,
       balances: { cash, funds: Math.round(funds * 100) / 100, pension: Math.round(pension * 100) / 100 },
     });
   }
@@ -51,7 +58,12 @@ export function exampleData(): FinplanData {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     revision: 0,
     updatedAt: '2026-07-01T00:00:00.000Z',
-    settings: { horizon: '2041-12' },
+    settings: { horizon: '2041-12', inflation: 0.02 },
+    goals: [
+      { id: 'goal-cushion', name: 'Fundo de emergência', kind: 'emergency', months: 6 },
+      { id: 'goal-funds', name: 'Fundos para a entrada de uma casa', kind: 'asset', assetId: 'funds', amount: 30000, by: '2032-12' },
+      { id: 'goal-worth', name: 'Património de 250 mil euros', kind: 'netWorth', amount: 250000 },
+    ],
     assets: [
       { id: 'cash', name: 'Conta', kind: 'cash' },
       { id: 'funds', name: 'Fundos', kind: 'investment' },

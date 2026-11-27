@@ -9,6 +9,8 @@ export interface MonthResult {
   amounts: Record<string, number>;
   /** What the rules and events alone give for the month, to compare against real values. */
   budget: Record<string, number>;
+  /** The plan to compare with: the budget, or for a closed month the plan kept when it was closed (null when none was kept). */
+  planned: Record<string, number> | null;
   income: number;
   /** Spending, without the money moved to investments. */
   expenses: number;
@@ -21,6 +23,8 @@ export interface MonthResult {
   plannedCash: number | null;
   /** Closed months only: real cash balance minus plannedCash, the money the records do not explain. */
   deviation: number | null;
+  /** What the investments gained or lost in value, apart from the money put in. Null in the first month. */
+  investmentGains: number | null;
   savingsRate: number | null;
 }
 
@@ -154,21 +158,30 @@ export function project(data: FinplanData, scenarioId: string): MonthResult[] {
       balances[cash.id] = realCash ?? plannedCash ?? remaining;
       if (realCash !== undefined && plannedCash !== null) deviation = realCash - plannedCash;
     }
+    let investmentGains: number | null = previous ? 0 : null;
     for (const asset of investments) {
-      const real = closed ? record?.balances?.[asset.id] : undefined;
-      if (real !== undefined) {
-        balances[asset.id] = real;
-        continue;
-      }
       let contribution = 0;
       for (const category of data.categories) {
         if (category.kind === 'investment' && category.assetId === asset.id) contribution += amounts[category.id]!;
       }
-      const growth = growthByAsset.get(asset.id)?.filter((g) => g.from <= month).at(-1);
-      let factor = 1;
-      if (growth?.compounding === 'monthly') factor = Math.pow(1 + growth.annualRate, 1 / 12);
-      else if (growth && monthOfYear(month) === 12) factor = 1 + growth.annualRate;
-      balances[asset.id] = (contribution + (previous?.balances[asset.id] ?? 0)) * factor;
+      const before = previous?.balances[asset.id] ?? 0;
+      const real = closed ? record?.balances?.[asset.id] : undefined;
+      if (real !== undefined) {
+        balances[asset.id] = real;
+      } else {
+        const growth = growthByAsset.get(asset.id)?.filter((g) => g.from <= month).at(-1);
+        let factor = 1;
+        if (growth?.compounding === 'monthly') factor = Math.pow(1 + growth.annualRate, 1 / 12);
+        else if (growth && monthOfYear(month) === 12) factor = 1 + growth.annualRate;
+        balances[asset.id] = (contribution + before) * factor;
+      }
+      if (investmentGains !== null) investmentGains += balances[asset.id]! - before - contribution;
+    }
+
+    let planned: Record<string, number> | null = budget;
+    if (closed) {
+      const kept = record?.planned;
+      planned = kept ? Object.fromEntries(data.categories.map((c) => [c.id, kept[c.id] ?? 0])) : null;
     }
 
     let netWorth = 0;
@@ -179,6 +192,7 @@ export function project(data: FinplanData, scenarioId: string): MonthResult[] {
       status: closed ? 'closed' : 'forecast',
       amounts,
       budget,
+      planned,
       income,
       expenses,
       invested,
@@ -187,6 +201,7 @@ export function project(data: FinplanData, scenarioId: string): MonthResult[] {
       netWorth,
       plannedCash,
       deviation,
+      investmentGains,
       savingsRate: income !== 0 ? (remaining + invested) / income : null,
     };
     results.push(result);

@@ -37,6 +37,8 @@ export const monthRecordSchema = z.object({
   closed: z.boolean(),
   amounts: z.record(id, money),
   balances: z.record(id, money).optional(),
+  /** Closed months: what the plan gave for the month when it was closed, kept to compare with what happened. */
+  planned: z.record(id, money).optional(),
   note: z.string().max(2000).optional(),
 });
 
@@ -83,16 +85,35 @@ export const scenarioSchema = z.object({
   disabledEventIds: z.array(id).optional(),
 });
 
+/** Something to reach: an amount of net worth or of one asset, or a cash cushion of some months of spending. */
+export const goalSchema = z.object({
+  id,
+  name: z.string().min(1).max(80),
+  kind: z.enum(['netWorth', 'asset', 'emergency']),
+  /** Only for asset goals. */
+  assetId: id.optional(),
+  /** Net worth and asset goals: the amount to reach. */
+  amount: money.positive().optional(),
+  /** Emergency goals: how many months of average spending the cash account should cover. */
+  months: z.number().positive().max(120).optional(),
+  by: month.optional(),
+});
+
 const baseDataSchema = z.object({
   schemaVersion: z.literal(CURRENT_SCHEMA_VERSION),
   /** Incremented on every save; the server rejects a save based on an older revision. */
   revision: z.number().int().min(0),
   updatedAt: z.string(),
-  settings: z.object({ horizon: month }),
+  settings: z.object({
+    horizon: month,
+    /** Expected yearly inflation, used only to show future amounts in today's money. */
+    inflation: rate.optional(),
+  }),
   categories: z.array(categorySchema),
   assets: z.array(assetSchema),
   months: z.array(monthRecordSchema),
   scenarios: z.array(scenarioSchema).min(1),
+  goals: z.array(goalSchema).optional(),
 });
 
 export type Category = z.infer<typeof categorySchema>;
@@ -102,6 +123,7 @@ export type Rule = z.infer<typeof ruleSchema>;
 export type PlannedEvent = z.infer<typeof eventSchema>;
 export type AssetGrowth = z.infer<typeof assetGrowthSchema>;
 export type Scenario = z.infer<typeof scenarioSchema>;
+export type Goal = z.infer<typeof goalSchema>;
 export type FinplanData = z.infer<typeof baseDataSchema>;
 
 type Issue = { path: (string | number)[]; message: string };
@@ -145,6 +167,9 @@ export function integrityIssues(data: FinplanData): Issue[] {
   data.months.forEach((record, index) => {
     for (const categoryId of Object.keys(record.amounts)) {
       if (!categories.has(categoryId)) add(['months', index, 'amounts', categoryId], `Unknown category "${categoryId}"`);
+    }
+    for (const categoryId of Object.keys(record.planned ?? {})) {
+      if (!categories.has(categoryId)) add(['months', index, 'planned', categoryId], `Unknown category "${categoryId}"`);
     }
     for (const assetId of Object.keys(record.balances ?? {})) {
       if (!assets.has(assetId)) add(['months', index, 'balances', assetId], `Unknown asset "${assetId}"`);
@@ -197,6 +222,16 @@ export function integrityIssues(data: FinplanData): Issue[] {
     scenario.assetGrowth.forEach((growth, growthIndex) => {
       if (assets.get(growth.assetId)?.kind !== 'investment') add([...path, 'assetGrowth', growthIndex, 'assetId'], 'Growth applies to investment assets only');
     });
+  });
+
+  for (const repeated of duplicates((data.goals ?? []).map((g) => g.id))) add(['goals'], `Duplicate goal id "${repeated}"`);
+  (data.goals ?? []).forEach((goal, index) => {
+    if (goal.kind === 'emergency') {
+      if (goal.months === undefined) add(['goals', index, 'months'], 'An emergency goal needs a number of months');
+    } else if (goal.amount === undefined) {
+      add(['goals', index, 'amount'], 'The goal needs an amount');
+    }
+    if (goal.kind === 'asset' && !assets.has(goal.assetId ?? '')) add(['goals', index, 'assetId'], 'An asset goal needs an asset');
   });
 
   return issues;

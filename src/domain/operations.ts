@@ -1,4 +1,4 @@
-import { lastClosedMonth, nextMonthToClose } from './engine';
+import { lastClosedMonth, nextMonthToClose, project } from './engine';
 import type { Month } from './month';
 import type { FinplanData, MonthRecord } from './schema';
 
@@ -25,11 +25,14 @@ export function closeMonth(data: FinplanData, month: Month, values: MonthValues)
     throw new Error(`The next month to close is ${expected}`);
   }
   const next = copy(data);
+  // The plan of the base scenario as it stands now: later changes to the rules will not rewrite it.
+  const budget = project(data, data.scenarios[0]!.id).find((r) => r.month === month)?.budget;
   const record: MonthRecord = {
     month,
     closed: true,
     amounts: withoutZeros(values.amounts),
     balances: { ...values.balances },
+    ...(budget ? { planned: withoutZeros(budget) } : {}),
     ...(values.note ? { note: values.note } : {}),
   };
   // With no closed month yet, the history starts here: earlier forecasts would break the sequence.
@@ -59,6 +62,7 @@ export function reopenLastMonth(data: FinplanData): FinplanData {
   const record = next.months.find((m) => m.month === last)!;
   record.closed = false;
   delete record.balances;
+  delete record.planned;
   return next;
 }
 
