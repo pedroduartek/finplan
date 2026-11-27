@@ -94,7 +94,12 @@ export function Assumptions() {
   );
 }
 
-type RuleDraft = { id?: string; categoryId: string; from: string; monthlyAmount?: number; annualGrowth?: number };
+type RuleDraft = { id?: string; categoryId: string; from: string; monthlyAmount?: number; annualGrowth?: number; growsWithInflation?: boolean };
+
+const growthText = (rule: Rule): string => {
+  if (rule.growsWithInflation) return rule.annualGrowth ? `Inflação mais ${percent(rule.annualGrowth, 2)}` : 'Inflação';
+  return rule.annualGrowth === undefined ? 'Mantém a taxa' : percent(rule.annualGrowth, 2);
+};
 
 function RulesSection({ data, scenario, parent, defaultFrom, save, saving }: SectionProps) {
   const [draft, setDraft] = useState<RuleDraft | null>(null);
@@ -111,13 +116,16 @@ function RulesSection({ data, scenario, parent, defaultFrom, save, saving }: Sec
   const submit = () => {
     if (!draft) return;
     if (!draft.categoryId || !isMonth(draft.from)) return setError('Escolha a categoria e o mês de início.');
-    if (draft.monthlyAmount === undefined && draft.annualGrowth === undefined) return setError('Indique o valor mensal, o crescimento anual, ou ambos.');
+    const linked = draft.growsWithInflation === true;
+    if (!linked && draft.monthlyAmount === undefined && draft.annualGrowth === undefined) return setError('Indique o valor mensal, o crescimento anual, ou ambos.');
     const rule: Rule = {
       id: draft.id ?? newId('rule'),
       categoryId: draft.categoryId,
       from: draft.from,
       ...(draft.monthlyAmount !== undefined ? { monthlyAmount: draft.monthlyAmount } : {}),
-      ...(draft.annualGrowth !== undefined ? { annualGrowth: draft.annualGrowth } : {}),
+      ...(draft.annualGrowth !== undefined && !(linked && draft.annualGrowth === 0) ? { annualGrowth: draft.annualGrowth } : {}),
+      // A fixed rate says so, or it would be added to the inflation of an earlier rule.
+      ...(linked ? { growsWithInflation: true } : draft.annualGrowth !== undefined ? { growsWithInflation: false } : {}),
     };
     setError(null);
     void save((s) => ({ ...s, rules: [...s.rules.filter((r) => r.id !== rule.id && key(r) !== key(rule)), rule] }), 'Regra guardada.')
@@ -127,7 +135,7 @@ function RulesSection({ data, scenario, parent, defaultFrom, save, saving }: Sec
   return (
     <Card
       title="Orçamento mensal"
-      hint="Cada regra fixa o valor mensal de uma categoria a partir de um mês. O crescimento é aplicado em cada janeiro seguinte. Para mudar o ritmo a meio, acrescente uma regra só com o novo crescimento."
+      hint="Cada regra fixa o valor mensal de uma categoria a partir de um mês. O crescimento é aplicado em cada janeiro seguinte. Para mudar o ritmo a meio, acrescente uma regra só com o novo crescimento. Uma categoria pode acompanhar a inflação definida no ecrã Dados."
       actions={<Button icon={mdiPlus} onClick={() => { setError(null); setDraft({ categoryId: data.categories[0]?.id ?? '', from: defaultFrom }); }} disabled={data.categories.length === 0}>Nova regra</Button>}
     >
       {rows.length === 0 ? <Empty>Sem regras. Sem elas, os meses futuros ficam a zero.</Empty> : (
@@ -140,10 +148,10 @@ function RulesSection({ data, scenario, parent, defaultFrom, save, saving }: Sec
                   <td>{categoryName(data, rule.categoryId)}</td>
                   <td>{monthShort(rule.from)}</td>
                   <td className="num">{rule.monthlyAmount === undefined ? 'Mantém o valor' : moneyExact(rule.monthlyAmount)}</td>
-                  <td className="num">{rule.annualGrowth === undefined ? 'Mantém a taxa' : percent(rule.annualGrowth, 2)}</td>
+                  <td className="num">{growthText(rule)}</td>
                   <td>{!own ? inheritedBadge : parentKeys.has(key(rule)) ? changedBadge : null}</td>
                   <td className="actions">
-                    <Button variant="quiet" icon={mdiPencilOutline} onClick={() => { setError(null); setDraft(own ? { ...rule } : { categoryId: rule.categoryId, from: rule.from, monthlyAmount: rule.monthlyAmount, annualGrowth: rule.annualGrowth }); }}>
+                    <Button variant="quiet" icon={mdiPencilOutline} onClick={() => { setError(null); setDraft(own ? { ...rule } : { categoryId: rule.categoryId, from: rule.from, monthlyAmount: rule.monthlyAmount, annualGrowth: rule.annualGrowth, growsWithInflation: rule.growsWithInflation }); }}>
                       {own ? 'Editar' : 'Alterar neste cenário'}
                     </Button>
                     {own && (
@@ -168,7 +176,15 @@ function RulesSection({ data, scenario, parent, defaultFrom, save, saving }: Sec
             </Field>
             <Field label="Desde"><MonthInput label="Desde" value={draft.from} onChange={(from) => setDraft({ ...draft, from })} /></Field>
             <Field label="Valor mensal"><NumberInput label="Valor mensal" value={draft.monthlyAmount} placeholder="Mantém" onChange={(monthlyAmount) => setDraft({ ...draft, monthlyAmount })} /></Field>
-            <Field label="Crescimento anual"><NumberInput label="Crescimento anual" width="narrow" scale={100} suffix="%" value={draft.annualGrowth} placeholder="Mantém" onChange={(annualGrowth) => setDraft({ ...draft, annualGrowth })} /></Field>
+            <Field label="Crescimento">
+              <select aria-label="Tipo de crescimento" value={draft.growsWithInflation ? 'inflation' : 'fixed'} onChange={(event) => setDraft({ ...draft, growsWithInflation: event.target.value === 'inflation' })}>
+                <option value="fixed">Taxa fixa</option>
+                <option value="inflation">Acompanha a inflação</option>
+              </select>
+            </Field>
+            <Field label={draft.growsWithInflation ? 'Acima da inflação' : 'Crescimento anual'}>
+              <NumberInput label={draft.growsWithInflation ? 'Acima da inflação' : 'Crescimento anual'} width="narrow" scale={100} suffix="%" value={draft.annualGrowth} placeholder={draft.growsWithInflation ? 'Nada' : 'Mantém'} onChange={(annualGrowth) => setDraft({ ...draft, annualGrowth })} />
+            </Field>
             <Button type="submit" variant="primary" disabled={saving}>Guardar regra</Button>
             <Button variant="quiet" onClick={() => setDraft(null)}>Cancelar</Button>
           </div>

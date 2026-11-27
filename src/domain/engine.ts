@@ -78,6 +78,10 @@ export const nextMonthToClose = (data: FinplanData): Month | undefined => {
 
 const earliest = (months: Month[]): Month | undefined => months.slice().sort()[0];
 
+/** The inflation set for the year of a month: its own value, or the general one. */
+export const inflationOf = (data: FinplanData, month: Month): number =>
+  data.settings.inflationByYear?.[String(yearOf(month))] ?? data.settings.inflation ?? 0;
+
 /**
  * Projects every month from the first record to the horizon.
  * Pure: the same data and scenario always give the same result, and nothing is rounded on the way.
@@ -105,6 +109,7 @@ export function project(data: FinplanData, scenarioId: string): MonthResult[] {
   const investments = data.assets.filter((a) => a.kind === 'investment');
   const base: Record<string, number | undefined> = {};
   const growthRate: Record<string, number> = {};
+  const withInflation: Record<string, boolean> = {};
   let previous: MonthResult | undefined;
   const results: MonthResult[] = [];
 
@@ -112,11 +117,15 @@ export function project(data: FinplanData, scenarioId: string): MonthResult[] {
     const isJanuary = monthOfYear(month) === 1;
     for (const category of data.categories) {
       const rule = rulesByMonth.get(`${category.id}|${month}`);
-      if (rule?.annualGrowth !== undefined) growthRate[category.id] = rule.annualGrowth;
+      if (rule?.growsWithInflation !== undefined) {
+        withInflation[category.id] = rule.growsWithInflation;
+        growthRate[category.id] = rule.annualGrowth ?? 0;
+      } else if (rule?.annualGrowth !== undefined) growthRate[category.id] = rule.annualGrowth;
       if (rule?.monthlyAmount !== undefined) {
         base[category.id] = rule.monthlyAmount;
       } else if (isJanuary && base[category.id] !== undefined) {
-        base[category.id] = base[category.id]! * (1 + (growthRate[category.id] ?? 0));
+        const inflation = withInflation[category.id] ? inflationOf(data, month) : 0;
+        base[category.id] = base[category.id]! * (1 + inflation + (growthRate[category.id] ?? 0));
       }
     }
     if (month < outputFrom) continue;

@@ -49,6 +49,8 @@ export const ruleSchema = z.object({
   from: month,
   monthlyAmount: money.optional(),
   annualGrowth: rate.optional(),
+  /** true: grows by the inflation of each year, plus `annualGrowth` if given. false: back to a fixed rate. */
+  growsWithInflation: z.boolean().optional(),
 });
 
 /** An amount that lands in specific months: once, or in the same months every year. */
@@ -212,7 +214,7 @@ export function integrityIssues(data: FinplanData): Issue[] {
     }
     scenario.rules.forEach((rule, ruleIndex) => {
       if (!categories.has(rule.categoryId)) add([...path, 'rules', ruleIndex, 'categoryId'], `Unknown category "${rule.categoryId}"`);
-      if (rule.monthlyAmount === undefined && rule.annualGrowth === undefined) add([...path, 'rules', ruleIndex], 'A rule needs an amount or a growth rate');
+      if (rule.monthlyAmount === undefined && rule.annualGrowth === undefined && rule.growsWithInflation === undefined) add([...path, 'rules', ruleIndex], 'A rule needs an amount or a growth rate');
     });
     scenario.events.forEach((event, eventIndex) => {
       const eventPath = [...path, 'events', eventIndex];

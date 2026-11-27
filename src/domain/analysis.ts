@@ -98,7 +98,7 @@ export function projectVariant(data: FinplanData, scenarioId: string, from: Mont
     for (const category of data.categories.filter((c) => c.kind === kind)) {
       const own = rules.filter((r) => r.categoryId === category.id);
       if (own.length === 0) continue;
-      const shifted = shiftRates(own, from, delta, (r) => r.annualGrowth, (rule, annualGrowth) => (
+      const shifted = shiftRates(own, from, delta, (r) => r.annualGrowth ?? (r.growsWithInflation === undefined ? undefined : 0), (rule, annualGrowth) => (
         rule ? { ...rule, annualGrowth } : { id: `variant-${category.id}`, categoryId: category.id, from, annualGrowth }
       ));
       rules = [...rules.filter((r) => r.categoryId !== category.id), ...shifted];

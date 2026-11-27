@@ -66,6 +66,20 @@ describe('project', () => {
     expect(at(data, '2028-01').amounts.salary).toBeCloseTo(2420, 9);
   });
 
+  it('grows with the inflation of each year when a rule says so', () => {
+    const data = smallData();
+    data.settings = { ...data.settings, inflation: 0.02, inflationByYear: { '2027': 0.03 } };
+    data.scenarios[0]!.rules[1] = { id: 'r2', categoryId: 'food', from: '2026-12', monthlyAmount: 800, growsWithInflation: true };
+    data.scenarios[0]!.rules.push({ id: 'r4', categoryId: 'food', from: '2029-01', annualGrowth: 0.01 });
+    data.scenarios[0]!.rules.push({ id: 'r5', categoryId: 'food', from: '2030-01', annualGrowth: 0.1, growsWithInflation: false });
+    expect(at(data, '2027-01').amounts.food).toBeCloseTo(800 * 1.03, 9);
+    expect(at(data, '2028-01').amounts.food).toBeCloseTo(800 * 1.03 * 1.02, 9);
+    // A later rate without a word on inflation is added to it.
+    expect(at(data, '2029-01').amounts.food).toBeCloseTo(800 * 1.03 * 1.02 * 1.03, 9);
+    expect(at(data, '2030-01').amounts.food).toBeCloseTo(800 * 1.03 * 1.02 * 1.03 * 1.1, 9);
+    expect(at(data, '2027-01').amounts.salary).toBeCloseTo(2200, 9);
+  });
+
   it('does not change earlier months when the growth rate changes later', () => {
     const data = smallData();
     const before = project(data, 'base');
