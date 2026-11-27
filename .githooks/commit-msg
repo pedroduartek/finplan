@@ -1,0 +1,5 @@
+#!/bin/sh
+# Conventional commit subject: <type>: <summary>
+head -1 "$1" | grep -qE '^(feat|fix|chore|docs|refactor|style|test|perf|ci)(\([a-z0-9-]+\))?!?: .{5,}' && exit 0
+echo "Commit rejected: use '<type>: <summary>' (feat, fix, chore, docs, refactor, style, test, perf, ci)."
+exit 1

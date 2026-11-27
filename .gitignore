@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.log
+.env*
+# Financial data never belongs in this repository
+*.xlsx
+finplan.json
+/data/
