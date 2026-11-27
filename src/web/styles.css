@@ -195,3 +195,19 @@ tr.section td { background: var(--surface-2); font-size: 0.8rem; font-weight: 65
   .content { padding: 16px; }
   .month-grid { grid-template-columns: 1fr; }
 }
+
+/* Sheet: one wide table that scrolls inside its box, with the header and the first column kept in view. */
+.sheet-scroll { overflow: auto; max-height: calc(100vh - 150px); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.sheet { width: max-content; border-collapse: separate; border-spacing: 0; font-size: 0.82rem; }
+.sheet th, .sheet td { padding: 4px 10px; white-space: nowrap; text-align: right; background: var(--surface); border: 0; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); }
+.sheet thead th { position: sticky; top: 0; z-index: 2; font-weight: 600; }
+.sheet thead th a { color: inherit; text-decoration: none; }
+.sheet thead th a:hover { text-decoration: underline; }
+.sheet .label { position: sticky; left: 0; z-index: 1; text-align: left; min-width: 210px; }
+.sheet thead .label { z-index: 3; }
+.sheet .real { background: var(--surface-2); }
+.sheet th.today { box-shadow: inset 0 -3px 0 var(--accent); }
+.sheet tr.section td { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+.sheet tr.total td { font-weight: 650; border-top: 0; }
+.sheet td.zero { color: var(--muted); opacity: 0.55; }
+.sheet td.negative { color: var(--bad); }

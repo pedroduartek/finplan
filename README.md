@@ -9,6 +9,7 @@ A local household finance planner that replaces the usual budget spreadsheet. It
 - **Events.** One-off or yearly amounts such as a bonus, an insurance bill or a big purchase.
 - **Scenarios.** A scenario inherits the base plan and stores only what differs, so you can compare "what if" side by side.
 - **Projection.** Net worth, accounts and investments projected month by month up to a horizon you choose, with a year by year table.
+- **Sheet.** Every figure of every month in one wide table, months across and one line per category, total and balance, as the spreadsheet used to show them.
 - **Dashboard.** Net worth over time, the last twelve months, and last month's expenses against the average. It warns when a month has ended and is not closed yet.
 - **Plan against actual.** Closing a month keeps what the plan gave for it, so each category can be compared with its plan afterwards.
 - **Year review.** A closed year against the year before and against the plan, what moved net worth (saved, investment gains, unexplained), and what each investment really returned next to the rate you assumed.
