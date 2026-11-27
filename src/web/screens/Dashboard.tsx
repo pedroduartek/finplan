@@ -1,6 +1,6 @@
 import { mdiCalendarCheckOutline } from '@mdi/js';
 import { useState } from 'react';
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { goalStatus, monthsWaiting } from '../../domain/analysis';
 import { lastClosedMonth, nextMonthToClose } from '../../domain/engine';
 import { monthTooltip, moneyTick, yearTick, yearTicks } from '../components/charts';
@@ -64,7 +64,7 @@ export function Dashboard() {
   const todayOnChart = results.some((r) => r.month === today) ? today : lastMonth;
   const from = back === 'all' ? '' : addMonths(todayOnChart, -12 * Number(back));
   const until = ahead === 'all' ? '9999-12' : addMonths(todayOnChart, 12 * Number(ahead));
-  const worth = results.filter((r) => r.month >= from && r.month <= until).map((r) => ({ month: r.month, ...r.balances }));
+  const worth = results.filter((r) => r.month >= from && r.month <= until).map((r) => ({ month: r.month, ...r.balances, netWorth: r.netWorth }));
   const flows = recent.map((r) => ({ month: r.month, Rendimento: r.income, Despesas: r.expenses, Investido: r.invested }));
 
   const expenseCategories = data.categories.filter((c) => c.kind === 'expense');
@@ -124,7 +124,7 @@ export function Dashboard() {
         </Card>
       )}
 
-      <Card title="Património" hint="Valores reais até ao último mês fechado; depois, a projeção do cenário base.">
+      <Card title="Património" hint="Uma linha por conta e o total a tracejado. Valores reais até ao último mês fechado; depois, a projeção do cenário base.">
         <div className="toolbar" style={{ marginBottom: 8 }}>
           <Field label="Para trás">
             <Segmented label="Anos para trás" value={back} onChange={setBack} options={BACK.map((value) => ({ value, label: years(value) }))} />
@@ -134,17 +134,18 @@ export function Dashboard() {
           </Field>
         </div>
         <ResponsiveContainer width="100%" height={320}>
-          <AreaChart data={worth} margin={{ top: 16, right: 16, bottom: 0, left: 8 }}>
+          <LineChart data={worth} margin={{ top: 16, right: 16, bottom: 0, left: 8 }}>
             <CartesianGrid vertical={false} />
             <XAxis dataKey="month" ticks={yearTicks(worth.map((w) => w.month))} tickFormatter={yearTick} tickLine={false} />
             <YAxis tickFormatter={moneyTick} tickLine={false} axisLine={false} width={64} />
-            <Tooltip content={monthTooltip(true)} />
+            <Tooltip content={monthTooltip(false)} />
             <Legend itemSorter={null} />
             {data.assets.map((asset, index) => (
-              <Area key={asset.id} type="monotone" dataKey={asset.id} name={asset.name} stackId="worth" stroke={chartColor(index)} fill={chartColor(index)} fillOpacity={0.55} strokeWidth={2} isAnimationActive={false} />
+              <Line key={asset.id} type="linear" dataKey={asset.id} name={asset.name} stroke={chartColor(index)} strokeWidth={2} dot={false} isAnimationActive={false} />
             ))}
+            <Line type="linear" dataKey="netWorth" name="Património" stroke="var(--text)" strokeWidth={2} strokeDasharray="6 4" dot={false} isAnimationActive={false} />
             <ReferenceLine x={todayOnChart} stroke="var(--muted)" strokeDasharray="4 4" label={{ value: 'Hoje', position: 'insideTopRight', fill: 'var(--muted)', fontSize: 12 }} />
-          </AreaChart>
+          </LineChart>
         </ResponsiveContainer>
       </Card>
 
