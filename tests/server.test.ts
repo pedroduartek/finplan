@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { exampleData } from '../src/domain/example';
 import { InvalidDataError } from '../src/domain/schema';
 import { createApi } from '../src/server/app';
-import { ConflictError, Storage } from '../src/server/storage';
+import { ConflictError, MirrorError, Storage } from '../src/server/storage';
 
 let dir: string;
 let clock: Date;
@@ -94,6 +94,51 @@ describe('Storage', () => {
   });
 });
 
+describe('mirror folder', () => {
+  let mirror: string;
+  beforeEach(() => { mirror = mkdtempSync(join(tmpdir(), 'finplan-mirror-')); });
+  afterEach(() => rmSync(mirror, { recursive: true, force: true }));
+
+  it('has none until one is set, and remembers it', () => {
+    expect(storage().mirror()).toEqual({ dir: null, copiedAt: null, error: null });
+    expect(storage().setMirror(mirror).dir).toBe(mirror);
+    expect(storage().mirror().dir).toBe(mirror);
+    expect(storage().setMirror(null).dir).toBeNull();
+  });
+
+  it('copies the data when it is set and on every save, with a copy that stays per month', () => {
+    storage().save(exampleData(), null);
+    expect(storage().setMirror(mirror).copiedAt).not.toBeNull();
+    storage().save(exampleData(), 1);
+    const copy = JSON.parse(readFileSync(join(mirror, 'finplan.json'), 'utf8')) as { revision: number };
+    expect(copy.revision).toBe(2);
+    expect(readdirSync(mirror).sort()).toEqual(['finplan-202611.json', 'finplan.json']);
+  });
+
+  it('refuses a relative path and a folder inside the data folder', () => {
+    expect(() => storage().setMirror('copies')).toThrow(MirrorError);
+    expect(() => storage().setMirror(dir)).toThrow(MirrorError);
+    expect(() => storage().setMirror(join(dir, 'backups'))).toThrow(MirrorError);
+    expect(storage().mirror().dir).toBeNull();
+  });
+
+  it('still saves when the copy fails, and reports why', () => {
+    const store = storage();
+    store.save(exampleData(), null);
+    store.setMirror(mirror);
+    rmSync(mirror, { recursive: true, force: true });
+    writeFileSync(mirror, 'a file where the folder was');
+    expect(store.save(exampleData(), 1).revision).toBe(2);
+    expect(store.mirror().error).not.toBeNull();
+  });
+
+  it('is not part of the data file', () => {
+    storage().setMirror(mirror);
+    storage().save(exampleData(), null);
+    expect(readFileSync(join(dir, 'finplan.json'), 'utf8')).not.toContain('mirror');
+  });
+});
+
 describe('API', () => {
   const call = (path: string, init: RequestInit = {}, headers: Record<string, string> = {}) =>
     createApi(storage()).request(`http://127.0.0.1:4780${path}`, { ...init, headers: { host: '127.0.0.1:4780', 'content-type': 'application/json', ...headers } });
@@ -138,6 +183,14 @@ describe('API', () => {
     expect((await call('/api/data', {}, { host: 'evil.example' })).status).toBe(403);
     expect((await call('/api/data', {}, { origin: 'https://evil.example' })).status).toBe(403);
     expect((await call('/api/data', {}, { origin: 'http://localhost:4781' })).status).toBe(404);
+  });
+
+  it('reads and sets the mirror folder', async () => {
+    expect(await (await call('/api/mirror')).json()).toEqual({ dir: null, copiedAt: null, error: null });
+    const refused = await call('/api/mirror', { method: 'PUT', body: JSON.stringify({ dir: 'copies' }) });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toBe('invalid-mirror');
+    expect((await call('/api/mirror', { method: 'PUT', body: JSON.stringify({ dir: null }) })).status).toBe(200);
   });
 
   it('answers 404 to unknown endpoints', async () => {

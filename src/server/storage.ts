@@ -1,8 +1,9 @@
-import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { parseData, type FinplanData } from '../domain/schema';
 
 export const DATA_FILE = 'finplan.json';
+const CONFIG_FILE = 'config.json';
 const BACKUP_DIR = 'backups';
 const BACKUP_PATTERN = /^finplan-(\d{8})-(\d{6})-r(\d+)\.json$/;
 const KEEP_NEWEST = 20;
@@ -22,6 +23,22 @@ export class NotFoundError extends Error {
   }
 }
 
+export class MirrorError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MirrorError';
+  }
+}
+
+export interface MirrorStatus {
+  /** The second folder every save is copied to, or null when there is none. */
+  dir: string | null;
+  /** When the copy there was last written. */
+  copiedAt: string | null;
+  /** Why the last copy failed. Saving the data itself never depends on the copy. */
+  error: string | null;
+}
+
 export interface BackupInfo {
   name: string;
   /** ISO date taken from the file name: when the replaced version was put aside. */
@@ -37,6 +54,8 @@ const stamp = (date: Date): string => {
 
 /** One JSON file in a folder, replaced atomically, with the replaced versions kept as backups. */
 export class Storage {
+  private mirrorError: string | null = null;
+
   constructor(public readonly dir: string, private readonly now: () => Date = () => new Date()) {}
 
   get file(): string {
@@ -92,7 +111,69 @@ export class Storage {
       closeSync(handle);
     }
     renameSync(temporary, this.file);
+    this.copyToMirror();
     return data;
+  }
+
+  /** Settings of this computer only: they are not part of the data file and do not travel with it. */
+  private config(): { mirrorDir?: string } {
+    try {
+      const raw = JSON.parse(readFileSync(join(this.dir, CONFIG_FILE), 'utf8')) as { mirrorDir?: unknown };
+      return typeof raw.mirrorDir === 'string' && raw.mirrorDir ? { mirrorDir: raw.mirrorDir } : {};
+    } catch {
+      return {};
+    }
+  }
+
+  mirror(): MirrorStatus {
+    const dir = this.config().mirrorDir ?? null;
+    const copy = dir ? join(dir, DATA_FILE) : null;
+    return {
+      dir,
+      copiedAt: copy && existsSync(copy) && statSync(copy).isFile() ? statSync(copy).mtime.toISOString() : null,
+      error: dir ? this.mirrorError : null,
+    };
+  }
+
+  /** Sets or clears the folder that receives a copy of every save, and copies the current data there. */
+  setMirror(dir: string | null): MirrorStatus {
+    this.mirrorError = null;
+    mkdirSync(this.dir, { recursive: true });
+    if (dir === null || dir.trim() === '') {
+      writeFileSync(join(this.dir, CONFIG_FILE), JSON.stringify({}, null, 2));
+      return this.mirror();
+    }
+    if (!isAbsolute(dir.trim())) throw new MirrorError('The folder must be a full path');
+    const target = resolve(dir.trim());
+    const inside = relative(resolve(this.dir), target);
+    if (inside === '' || (!inside.startsWith('..') && !isAbsolute(inside))) {
+      throw new MirrorError('The folder must be outside the data folder');
+    }
+    try {
+      mkdirSync(target, { recursive: true });
+      const probe = join(target, `.finplan-${process.pid}.tmp`);
+      writeFileSync(probe, '');
+      unlinkSync(probe);
+    } catch {
+      throw new MirrorError('The folder cannot be created or written to');
+    }
+    writeFileSync(join(this.dir, CONFIG_FILE), JSON.stringify({ mirrorDir: target }, null, 2));
+    this.copyToMirror();
+    return this.mirror();
+  }
+
+  /** Copies the data file to the mirror folder: the current version, and one that stays per month. */
+  private copyToMirror(): void {
+    const dir = this.config().mirrorDir;
+    if (!dir || !existsSync(this.file)) return;
+    try {
+      mkdirSync(dir, { recursive: true });
+      copyFileSync(this.file, join(dir, DATA_FILE));
+      copyFileSync(this.file, join(dir, `finplan-${stamp(this.now()).slice(0, 6)}.json`));
+      this.mirrorError = null;
+    } catch (error) {
+      this.mirrorError = error instanceof Error ? error.message : String(error);
+    }
   }
 
   listBackups(): BackupInfo[] {

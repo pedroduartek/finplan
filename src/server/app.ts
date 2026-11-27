@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { InvalidDataError } from '../domain/schema';
-import { ConflictError, NotFoundError, type Storage } from './storage';
+import { ConflictError, MirrorError, NotFoundError, type Storage } from './storage';
 
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
@@ -39,6 +39,9 @@ export function createApi(storage: Storage): Hono {
     if (error instanceof NotFoundError) {
       return context.json({ error: 'not-found', message: error.message }, 404);
     }
+    if (error instanceof MirrorError) {
+      return context.json({ error: 'invalid-mirror', message: error.message }, 400);
+    }
     if (error instanceof SyntaxError) {
       return context.json({ error: 'invalid-json', message: 'The content is not valid JSON' }, 400);
     }
@@ -62,6 +65,13 @@ export function createApi(storage: Storage): Hono {
 
   app.post('/api/backups/:name/restore', (context) =>
     context.json({ data: storage.restore(context.req.param('name')), file: storage.file }));
+
+  app.get('/api/mirror', (context) => context.json(storage.mirror()));
+
+  app.put('/api/mirror', async (context) => {
+    const body = (await context.req.json()) as { dir?: unknown };
+    return context.json(storage.setMirror(typeof body.dir === 'string' ? body.dir : null));
+  });
 
   app.all('/api/*', (context) => context.json({ error: 'not-found', message: 'Unknown endpoint' }, 404));
 

@@ -25,6 +25,12 @@ export interface BackupInfo {
   size: number;
 }
 
+export interface MirrorStatus {
+  dir: string | null;
+  copiedAt: string | null;
+  error: string | null;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
@@ -60,5 +66,7 @@ export const api = {
   save: (data: unknown, baseRevision: number | null) =>
     request<DataResponse>('/api/data', { method: 'PUT', body: JSON.stringify({ data, baseRevision }) }),
   backups: () => request<{ backups: BackupInfo[] }>('/api/backups').then((body) => body.backups),
+  mirror: () => request<MirrorStatus>('/api/mirror'),
+  setMirror: (dir: string | null) => request<MirrorStatus>('/api/mirror', { method: 'PUT', body: JSON.stringify({ dir }) }),
   restore: (name: string) => request<DataResponse>(`/api/backups/${encodeURIComponent(name)}/restore`, { method: 'POST' }),
 };
