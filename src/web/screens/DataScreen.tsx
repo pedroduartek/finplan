@@ -1,21 +1,22 @@
-import { mdiArchiveOutline, mdiBackupRestore, mdiDeleteOutline, mdiDownload, mdiPlus, mdiUpload } from '@mdi/js';
+import { mdiArchiveOutline, mdiBackupRestore, mdiDeleteOutline, mdiDownload, mdiFolderSyncOutline, mdiPlus, mdiUpload } from '@mdi/js';
 import { useEffect, useState } from 'react';
 import { newId } from '../../domain/operations';
 import type { Asset, Category, FinplanData } from '../../domain/schema';
 import { useJsonFile } from '../App';
-import { api, type BackupInfo } from '../api';
-import { Button, Card, ConfirmButton, Empty, Field, reveal, MonthInput, TextInput } from '../components/ui';
+import { api, ApiError, type BackupInfo, type MirrorStatus } from '../api';
+import { Button, Card, ConfirmButton, Empty, Field, reveal, MonthInput, NumberInput, TextInput } from '../components/ui';
 import { dateTimeLabel, monthLabel } from '../format';
 import { GROUP_LABELS, KIND_LABELS } from '../helpers';
 import { useData } from '../store';
 
 const categoryInUse = (data: FinplanData, id: string): boolean =>
-  data.months.some((m) => id in m.amounts) ||
+  data.months.some((m) => id in m.amounts || (m.planned !== undefined && id in m.planned)) ||
   data.scenarios.some((s) => s.rules.some((r) => r.categoryId === id) || s.events.some((e) => e.categoryId === id || e.basedOnCategoryId === id));
 
 const assetInUse = (data: FinplanData, id: string): boolean =>
   data.months.some((m) => m.balances && id in m.balances) ||
   data.categories.some((c) => c.assetId === id) ||
+  (data.goals ?? []).some((g) => g.assetId === id) ||
   data.scenarios.some((s) => s.assetGrowth.some((g) => g.assetId === id));
 
 export function DataScreen() {
@@ -24,6 +25,7 @@ export function DataScreen() {
   const [pending, setPending] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
   const [horizon, setHorizon] = useState(data.settings.horizon);
+  const [inflation, setInflation] = useState(data.settings.inflation);
   const picker = useJsonFile((raw) => { setError(null); setPending(raw); }, setError);
 
   useEffect(() => {
@@ -76,18 +78,21 @@ export function DataScreen() {
         {error && <p className="form-error">{error}</p>}
       </Card>
 
-      <Card title="Horizonte da projeção" hint="O último mês que a projeção calcula.">
+      <Card title="Projeção" hint="O último mês que a projeção calcula, e a inflação esperada. A inflação não altera nenhum valor: serve só para ver o futuro em euros de hoje.">
         <div className="form-row">
           <Field label="Último mês"><MonthInput label="Horizonte" value={horizon} onChange={setHorizon} /></Field>
-          <Button variant="primary" disabled={saving || horizon === data.settings.horizon || !horizon}
-            onClick={() => void update((current) => ({ ...current, settings: { ...current.settings, horizon } }), `Horizonte alterado para ${monthLabel(horizon)}.`)}>
-            Guardar horizonte
+          <Field label="Inflação por ano"><NumberInput label="Inflação por ano" width="narrow" scale={100} suffix="%" placeholder="Nenhuma" value={inflation} onChange={setInflation} /></Field>
+          <Button variant="primary" disabled={saving || !horizon || (horizon === data.settings.horizon && inflation === data.settings.inflation)}
+            onClick={() => void update((current) => ({ ...current, settings: { horizon, ...(inflation !== undefined ? { inflation } : {}) } }), `Projeção até ${monthLabel(horizon)}${inflation !== undefined ? ', com inflação definida' : ''}.`)}>
+            Guardar
           </Button>
         </div>
       </Card>
 
       <CategoriesCard />
       <AssetsCard />
+
+      <MirrorCard revision={data.revision} />
 
       <Card title="Cópias de segurança" hint="Cada alteração guarda a versão anterior. Ficam as 20 mais recentes e uma por dia durante 90 dias.">
         {backups === null ? <Empty>A carregar.</Empty> : backups.length === 0 ? <Empty>Ainda não há cópias de segurança.</Empty> : (
@@ -111,6 +116,58 @@ export function DataScreen() {
         )}
       </Card>
     </>
+  );
+}
+
+function MirrorCard({ revision }: { revision: number }) {
+  const [status, setStatus] = useState<MirrorStatus | null>(null);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    api.mirror().then((next) => { if (current) setStatus(next); }).catch(() => { if (current) setStatus({ dir: null, copiedAt: null, error: null }); });
+    return () => { current = false; };
+  }, [revision]);
+
+  const apply = (dir: string | null) => {
+    setBusy(true);
+    setError(null);
+    api.setMirror(dir)
+      .then((next) => { setStatus(next); setDraft(null); })
+      .catch((failure: unknown) => setError(
+        failure instanceof ApiError && failure.code === 'invalid-mirror'
+          ? 'Não foi possível usar essa pasta. Indique o caminho completo de uma pasta onde se possa escrever, fora da pasta dos dados.'
+          : 'Não foi possível guardar a pasta.',
+      ))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <Card title="Segunda cópia" hint="Uma pasta noutro disco ou numa pasta sincronizada. Cada alteração copia para lá o ficheiro atual e guarda uma cópia por mês. Esta escolha fica só neste computador."
+      actions={status && draft === null && <Button icon={mdiFolderSyncOutline} onClick={() => { setError(null); setDraft(status.dir ?? ''); }}>{status.dir ? 'Mudar pasta' : 'Escolher pasta'}</Button>}>
+      {status === null ? <Empty>A carregar.</Empty> : status.dir === null ? <Empty>Sem segunda cópia: os dados e as cópias de segurança estão todos na mesma pasta.</Empty> : (
+        <>
+          <p className="path">{status.dir}</p>
+          <p className="hint">{status.copiedAt ? `Última cópia em ${dateTimeLabel(status.copiedAt)}.` : 'Ainda sem cópia: é feita na próxima alteração.'}</p>
+          {status.error && <p className="form-error">A última cópia falhou. Os dados foram guardados na pasta principal.</p>}
+        </>
+      )}
+      {draft !== null && (
+        <form ref={reveal} className="form-box" onSubmit={(event) => { event.preventDefault(); apply(draft); }}>
+          <div className="form-row">
+            <Field label="Caminho completo da pasta">
+              <input type="text" aria-label="Caminho completo da pasta" autoFocus style={{ width: 420, maxWidth: '100%' }} value={draft} onChange={(event) => setDraft(event.target.value)} />
+            </Field>
+            <Button type="submit" variant="primary" disabled={busy || !draft.trim()}>Guardar pasta</Button>
+            {status?.dir && <Button variant="danger" disabled={busy} onClick={() => apply(null)}>Deixar de copiar</Button>}
+            <Button variant="quiet" onClick={() => setDraft(null)}>Cancelar</Button>
+          </div>
+          {error && <p className="form-error">{error}</p>}
+        </form>
+      )}
+    </Card>
   );
 }
 

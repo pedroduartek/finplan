@@ -1,5 +1,6 @@
-import { mdiCalendarMonthOutline, mdiChartLine, mdiClose, mdiDatabaseOutline, mdiFinance, mdiTuneVariant, mdiViewDashboardOutline } from '@mdi/js';
+import { mdiBullseyeArrow, mdiCalendarMonthOutline, mdiCalendarTextOutline, mdiChartLine, mdiClose, mdiDatabaseOutline, mdiFinance, mdiTuneVariant, mdiViewDashboardOutline } from '@mdi/js';
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
+import { monthsWaiting } from '../domain/analysis';
 import { exampleData } from '../domain/example';
 import { addMonths, isMonth } from '../domain/month';
 import { emptyData } from '../domain/schema';
@@ -8,6 +9,8 @@ import { currentMonth } from './helpers';
 import { Assumptions } from './screens/Assumptions';
 import { Dashboard } from './screens/Dashboard';
 import { DataScreen } from './screens/DataScreen';
+import { GoalsScreen } from './screens/GoalsScreen';
+import { YearScreen } from './screens/YearScreen';
 import { MonthScreen } from './screens/MonthScreen';
 import { Projection } from './screens/Projection';
 import { useStore, type Notice } from './store';
@@ -15,7 +18,9 @@ import { useStore, type Notice } from './store';
 const SECTIONS = [
   { path: 'painel', label: 'Painel', icon: mdiViewDashboardOutline },
   { path: 'mes', label: 'Mês', icon: mdiCalendarMonthOutline },
+  { path: 'ano', label: 'Ano', icon: mdiCalendarTextOutline },
   { path: 'projecao', label: 'Projeção', icon: mdiChartLine },
+  { path: 'objetivos', label: 'Objetivos', icon: mdiBullseyeArrow },
   { path: 'pressupostos', label: 'Pressupostos', icon: mdiTuneVariant },
   { path: 'dados', label: 'Dados', icon: mdiDatabaseOutline },
 ];
@@ -141,6 +146,7 @@ export function App() {
   if (store.status === 'empty' || !store.data) return <Welcome />;
 
   const active = SECTIONS.some((s) => s.path === section) ? section : 'painel';
+  const waiting = monthsWaiting(store.data, currentMonth()).length;
   return (
     <div className="layout">
       <nav className="sidebar" aria-label="Secções">
@@ -148,6 +154,7 @@ export function App() {
         {SECTIONS.map((item) => (
           <a key={item.path} href={`#/${item.path}`} className={`nav-link ${active === item.path ? 'active' : ''}`}>
             <Icon path={item.icon} />{item.label}
+            {item.path === 'mes' && waiting > 0 && <span className="nav-count" title="Meses por fechar">{waiting}</span>}
           </a>
         ))}
         <div className="sidebar-foot">{store.saving ? 'A guardar.' : `Revisão ${store.data.revision}`}</div>
@@ -157,7 +164,9 @@ export function App() {
         <ScreenBoundary key={`${active}/${parameter ?? ''}`}>
         {active === 'painel' && <Dashboard />}
         {active === 'mes' && <MonthScreen key={parameter ?? 'default'} month={parameter && isMonth(parameter) ? parameter : undefined} />}
+        {active === 'ano' && <YearScreen year={parameter && /^\d{4}$/.test(parameter) ? Number(parameter) : undefined} />}
         {active === 'projecao' && <Projection />}
+        {active === 'objetivos' && <GoalsScreen />}
         {active === 'pressupostos' && <Assumptions />}
         {active === 'dados' && <DataScreen />}
         </ScreenBoundary>

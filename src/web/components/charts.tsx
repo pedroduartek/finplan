@@ -7,6 +7,13 @@ interface TooltipProps {
   payload?: ReadonlyArray<{ name?: unknown; value?: unknown; color?: string }>;
 }
 
+/** A single amount, or the two ends of a range. */
+const valueText = (value: unknown): string => {
+  if (typeof value === 'number') return money(value);
+  if (Array.isArray(value) && typeof value[0] === 'number' && typeof value[1] === 'number') return `${money(value[0])} a ${money(value[1])}`;
+  return '';
+};
+
 /** Tooltip for charts whose x axis is a month and whose values are money. */
 export function monthTooltip(showTotal: boolean) {
   return function MonthTooltip(raw: unknown) {
@@ -19,7 +26,7 @@ export function monthTooltip(showTotal: boolean) {
         {payload.map((entry) => (
           <div key={String(entry.name)}>
             <span><span className="dot" style={{ background: entry.color }} /> {String(entry.name)}</span>
-            <span>{typeof entry.value === 'number' ? money(entry.value) : ''}</span>
+            <span>{valueText(entry.value)}</span>
           </div>
         ))}
         {showTotal && payload.length > 1 && <div><span>Total</span><strong>{money(total)}</strong></div>}

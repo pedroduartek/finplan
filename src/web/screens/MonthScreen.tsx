@@ -77,7 +77,9 @@ type Values = Record<string, number | undefined>;
 function MonthForm({ month, mode, record, result, previousCash, isLastClosed }: FormProps) {
   const { data, update, saving } = useData();
   const cash = data.assets.find((a) => a.kind === 'cash');
-  const budget = (id: string) => result?.budget[id] ?? 0;
+  // A closed month is compared with the plan kept when it was closed, not with today's rules.
+  const plan = mode === 'closed' ? result?.planned : result?.budget;
+  const budget = (id: string) => plan?.[id] ?? 0;
 
   const [amounts, setAmounts] = useState<Values>(() =>
     Object.fromEntries(data.categories.map((c) => {
@@ -99,6 +101,7 @@ function MonthForm({ month, mode, record, result, previousCash, isLastClosed }: 
   const realCash = cash ? balances[cash.id] : undefined;
   const deviation = realCash !== undefined && plannedCash !== null ? realCash - plannedCash : null;
   const savingsRate = income !== 0 ? (remaining + invested) / income : null;
+  const plannedExpenses = data.categories.filter((c) => c.kind === 'expense').reduce((sum, c) => sum + budget(c.id), 0);
 
   const visible = (c: Category) => !c.archived || amount(c.id) !== 0 || Math.abs(budget(c.id)) >= 0.005;
   const allAmounts = () => Object.fromEntries(data.categories.map((c) => [c.id, amount(c.id)]));
@@ -132,12 +135,16 @@ function MonthForm({ month, mode, record, result, previousCash, isLastClosed }: 
   const entry = (category: Category) => {
     const planned = budget(category.id);
     const differs = mode !== 'closed' && round2(amount(category.id)) !== round2(planned);
+    const off = mode === 'closed' && plan ? round2(amount(category.id) - planned) : 0;
     return (
       <div className="entry" key={category.id}>
         <div className="entry-name">
           <span>{category.name}{category.archived && <span className="badge" style={{ marginLeft: 8 }}>Arquivada</span>}</span>
           {(Math.abs(planned) >= 0.005 || differs) && (
-            <span className="entry-plan">Plano: {moneyExact(planned)}{differs && ' (alterado neste mês)'}</span>
+            <span className="entry-plan">
+              Plano: {moneyExact(planned)}{differs && ' (alterado neste mês)'}
+              {off !== 0 && `, ${signedMoney(off)} face ao plano`}
+            </span>
           )}
         </div>
         <NumberInput label={category.name} value={amounts[category.id]} placeholder="0" onChange={(value) => setAmounts((previous) => ({ ...previous, [category.id]: value }))} />
@@ -179,6 +186,12 @@ function MonthForm({ month, mode, record, result, previousCash, isLastClosed }: 
           {line(GROUP_LABELS.wants, money(total('expense', 'wants')))}
           {line(GROUP_LABELS.extras, money(total('expense', 'extras')))}
           {line('Despesas', money(expenses), 'strong')}
+          {mode !== 'forecast' && plan && Math.abs(plannedExpenses) >= 0.005 && (
+            <div className="summary-line">
+              <span>Despesas face ao plano</span>
+              <span className={expenses - plannedExpenses > 0.5 ? 'bad-text' : expenses - plannedExpenses < -0.5 ? 'good-text' : ''}>{signedMoney(expenses - plannedExpenses)}</span>
+            </div>
+          )}
           {line('Investido', money(invested))}
           {line('Sobra na conta', signedMoney(remaining), 'strong')}
           {line('Taxa de poupança', percent(savingsRate))}

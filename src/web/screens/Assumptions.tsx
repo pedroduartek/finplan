@@ -1,5 +1,6 @@
 import { mdiDeleteOutline, mdiPencilOutline, mdiPlus } from '@mdi/js';
 import { useState } from 'react';
+import { annualisedReturn } from '../../domain/analysis';
 import { nextMonthToClose } from '../../domain/engine';
 import { isMonth, type Month } from '../../domain/month';
 import { newId } from '../../domain/operations';
@@ -294,7 +295,7 @@ function EventsSection({ data, scenario, parent, defaultFrom, save, saving }: Se
             <Field label={draft.recurrence === 'once' ? 'Mês' : 'Desde'}><MonthInput label="Início" value={draft.from} onChange={(from) => setDraft({ ...draft, from })} /></Field>
             {draft.recurrence === 'yearly' && (
               <>
-                <Field label="Até (opcional)"><MonthInput label="Fim" value={draft.until ?? ''} onChange={(until) => setDraft({ ...draft, until: until || undefined })} /></Field>
+                <Field label="Até (opcional)"><MonthInput label="Fim" optional value={draft.until ?? ''} onChange={(until) => setDraft({ ...draft, until: until || undefined })} /></Field>
                 <div className="field">
                   <span className="field-label">Meses do ano</span>
                   <div className="checks">
@@ -327,6 +328,12 @@ function EventsSection({ data, scenario, parent, defaultFrom, save, saving }: Se
 type GrowthDraft = { id?: string; assetId: string; from: string; annualRate?: number; compounding: AssetGrowth['compounding'] };
 
 function GrowthSection({ data, scenario, parent, defaultFrom, save, saving }: SectionProps) {
+  const { projection, baseScenarioId } = useData();
+  const realReturn = (assetId: string): string => {
+    const real = annualisedReturn(data, projection(baseScenarioId), assetId);
+    if (!real) return 'Sem saldos registados';
+    return real.months < 12 ? 'Menos de um ano de saldos' : `${percent(real.rate, 2)} por ano, em ${real.months} meses`;
+  };
   const [draft, setDraft] = useState<GrowthDraft | null>(null);
   const [error, setError] = useState<string | null>(null);
   const investments = data.assets.filter((a) => a.kind === 'investment');
@@ -352,13 +359,13 @@ function GrowthSection({ data, scenario, parent, defaultFrom, save, saving }: Se
   return (
     <Card
       title="Rendimento dos investimentos"
-      hint="A taxa anual esperada de cada investimento a partir de um mês. Pode ser aplicada de uma vez em dezembro ou repartida por todos os meses."
+      hint="A taxa anual esperada de cada investimento a partir de um mês. Pode ser aplicada de uma vez em dezembro ou repartida por todos os meses. Ao lado, o que o investimento rendeu de facto, pelos saldos dos meses fechados."
       actions={<Button icon={mdiPlus} onClick={() => { setError(null); setDraft({ assetId: investments[0]?.id ?? '', from: defaultFrom, compounding: 'monthly' }); }} disabled={investments.length === 0}>Nova taxa</Button>}
     >
       {rows.length === 0 ? <Empty>Sem taxas: os investimentos crescem só com as entregas.</Empty> : (
         <div className="table-scroll">
           <table>
-            <thead><tr><th>Investimento</th><th>Desde</th><th className="num">Taxa anual</th><th>Aplicação</th><th /><th /></tr></thead>
+            <thead><tr><th>Investimento</th><th>Desde</th><th className="num">Taxa anual</th><th>Aplicação</th><th>Rendimento real até hoje</th><th /><th /></tr></thead>
             <tbody>
               {rows.map(({ item, own }) => (
                 <tr key={`${own}-${item.id}`} className={own ? '' : 'muted'}>
@@ -366,6 +373,7 @@ function GrowthSection({ data, scenario, parent, defaultFrom, save, saving }: Se
                   <td>{monthShort(item.from)}</td>
                   <td className="num">{percent(item.annualRate, 2)}</td>
                   <td>{item.compounding === 'yearly' ? 'De uma vez, em dezembro' : 'Repartida por todos os meses'}</td>
+                  <td className="muted-text">{realReturn(item.assetId)}</td>
                   <td>{!own ? inheritedBadge : parentKeys.has(key(item)) ? changedBadge : null}</td>
                   <td className="actions">
                     <Button variant="quiet" icon={mdiPencilOutline} onClick={() => { setError(null); setDraft(own ? { ...item } : { assetId: item.assetId, from: item.from, annualRate: item.annualRate, compounding: item.compounding }); }}>

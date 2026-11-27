@@ -140,6 +140,23 @@ tr.total td { font-weight: 650; border-top: 2px solid var(--border); }
 .notice.error { background: var(--bad-soft); color: var(--bad); }
 .notice ul { margin: 6px 0 0; padding-left: 18px; font-size: 0.87rem; }
 
+.notice.warn { background: var(--warn-soft); color: var(--text); align-items: center; }
+.month-input { display: inline-flex; gap: 6px; }
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.segmented button { border: 0; background: var(--surface); color: var(--text); font: inherit; padding: 6px 12px; cursor: pointer; }
+.segmented button + button { border-left: 1px solid var(--border); }
+.segmented button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.segmented button:disabled { color: var(--muted); cursor: default; }
+.progress { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+.progress span { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.goal { padding: 12px 0; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+.goal:last-child { border-bottom: 0; }
+.goal-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.goal-figures { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.87rem; }
+.nav-count { margin-left: auto; background: var(--accent); color: #fff; border-radius: 999px; font-size: 0.72rem; font-weight: 700; padding: 0 7px; }
+.two-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; align-items: start; }
+tr.section td { background: var(--surface-2); font-size: 0.8rem; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+
 .month-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: 18px; align-items: start; }
 .entry { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--border); }
 .entry:last-child { border-bottom: 0; }

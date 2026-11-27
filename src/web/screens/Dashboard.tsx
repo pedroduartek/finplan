@@ -1,11 +1,13 @@
 import { mdiCalendarCheckOutline } from '@mdi/js';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { goalStatus, monthsWaiting } from '../../domain/analysis';
 import { lastClosedMonth, nextMonthToClose } from '../../domain/engine';
 import { monthTooltip, moneyTick, yearTick, yearTicks } from '../components/charts';
 import { Button, Card, Empty, Stat } from '../components/ui';
 import { money, monthLabel, monthShort, percent, signedMoney } from '../format';
 import { chartColor, currentMonth, goTo, GROUP_LABELS } from '../helpers';
 import { useData } from '../store';
+import { GoalProgress } from './GoalsScreen';
 
 export function Dashboard() {
   const { data, projection, baseScenarioId } = useData();
@@ -49,6 +51,11 @@ export function Dashboard() {
     })
     .filter((row) => !(row.category.archived && row.value === 0 && Math.abs(row.average) < 0.005));
   const totalAverage = sum((r) => r.expenses) / recent.length;
+  const plan = last.planned;
+  const plannedTotal = plan ? expenseCategories.reduce((total, c) => total + (plan[c.id] ?? 0), 0) : 0;
+  const waiting = monthsWaiting(data, today);
+  const goals = data.goals ?? [];
+  const against = (difference: number) => (difference > 0.5 ? 'bad-text' : difference < -0.5 ? 'good-text' : '');
 
   return (
     <>
@@ -59,6 +66,15 @@ export function Dashboard() {
         </div>
         {next && <Button variant="primary" icon={mdiCalendarCheckOutline} onClick={() => goTo(`mes/${next}`)}>Fechar {monthLabel(next)}</Button>}
       </header>
+
+      {waiting.length > 0 && (
+        <div className="notice warn">
+          <span>
+            {waiting.length === 1 ? `${monthLabel(waiting[0]!)} já acabou e ainda não está fechado.` : `Há ${waiting.length} meses por fechar, desde ${monthLabel(waiting[0]!)}.`}
+            {' '}Até lá, o património e a projeção partem de {monthLabel(lastMonth)}.
+          </span>
+        </div>
+      )}
 
       <div className="stats">
         <Stat
@@ -72,9 +88,17 @@ export function Dashboard() {
           label="Diferença por explicar"
           value={last.deviation === null ? 'Sem dados' : signedMoney(last.deviation)}
           tone={last.deviation !== null && last.deviation < -0.5 ? 'bad' : undefined}
-          detail="Saldo real menos saldo esperado, último mês"
+          detail={`Saldo real menos esperado, último mês. Em ${recent.length} meses: ${signedMoney(sum((r) => r.deviation ?? 0))}`}
         />
       </div>
+
+      {goals.length > 0 && (
+        <Card title="Objetivos" actions={<Button variant="quiet" onClick={() => goTo('objetivos')}>Ver objetivos</Button>}>
+          {goals.map((goal) => (
+            <div key={goal.id} className="goal"><GoalProgress data={data} goal={goal} status={goalStatus(data, goal, results)} /></div>
+          ))}
+        </Card>
+      )}
 
       <Card title="Património" hint="Valores reais até ao último mês fechado; depois, a projeção do cenário base.">
         <ResponsiveContainer width="100%" height={320}>
@@ -107,11 +131,11 @@ export function Dashboard() {
         </ResponsiveContainer>
       </Card>
 
-      <Card title={`Despesas de ${monthLabel(lastMonth)}`} hint={`Comparadas com a média dos últimos ${recent.length} meses fechados.`}>
+      <Card title={`Despesas de ${monthLabel(lastMonth)}`} hint={`Comparadas com a média dos últimos ${recent.length} meses fechados${plan ? ' e com o plano guardado quando o mês foi fechado' : ''}.`}>
         <div className="table-scroll">
           <table>
             <thead>
-              <tr><th>Categoria</th><th>Grupo</th><th className="num">Mês</th><th className="num">Média</th><th className="num">Diferença</th></tr>
+              <tr><th>Categoria</th><th>Grupo</th><th className="num">Mês</th><th className="num">Média</th><th className="num">Diferença</th>{plan && <><th className="num">Plano</th><th className="num">Face ao plano</th></>}</tr>
             </thead>
             <tbody>
               {rows.map(({ category, value, average }) => (
@@ -120,7 +144,11 @@ export function Dashboard() {
                   <td className="muted-text">{category.group ? GROUP_LABELS[category.group] : ''}</td>
                   <td className="num">{money(value)}</td>
                   <td className="num">{money(average)}</td>
-                  <td className={`num ${value - average > 0.5 ? 'bad-text' : value - average < -0.5 ? 'good-text' : ''}`}>{signedMoney(value - average)}</td>
+                  <td className={`num ${against(value - average)}`}>{signedMoney(value - average)}</td>
+                  {plan && <>
+                    <td className="num">{money(plan[category.id] ?? 0)}</td>
+                    <td className={`num ${against(value - (plan[category.id] ?? 0))}`}>{signedMoney(value - (plan[category.id] ?? 0))}</td>
+                  </>}
                 </tr>
               ))}
               <tr className="total">
@@ -128,6 +156,7 @@ export function Dashboard() {
                 <td className="num">{money(last.expenses)}</td>
                 <td className="num">{money(totalAverage)}</td>
                 <td className="num">{signedMoney(last.expenses - totalAverage)}</td>
+                {plan && <><td className="num">{money(plannedTotal)}</td><td className="num">{signedMoney(last.expenses - plannedTotal)}</td></>}
               </tr>
             </tbody>
           </table>

@@ -9,7 +9,12 @@ A local household finance planner that replaces the usual budget spreadsheet. It
 - **Events.** One-off or yearly amounts such as a bonus, an insurance bill or a big purchase.
 - **Scenarios.** A scenario inherits the base plan and stores only what differs, so you can compare "what if" side by side.
 - **Projection.** Net worth, accounts and investments projected month by month up to a horizon you choose, with a year by year table.
-- **Dashboard.** Net worth over time, the last twelve months, and last month's expenses against the average.
+- **Dashboard.** Net worth over time, the last twelve months, and last month's expenses against the average. It warns when a month has ended and is not closed yet.
+- **Plan against actual.** Closing a month keeps what the plan gave for it, so each category can be compared with its plan afterwards.
+- **Year review.** A closed year against the year before and against the plan, what moved net worth (saved, investment gains, unexplained), and what each investment really returned next to the rate you assumed.
+- **Goals.** An emergency fund in months of spending, a balance to reach in an account, or a net worth target, each with progress and the month the projection gets there.
+- **Today's money.** With an inflation rate set, the projection can be shown in today's euros.
+- **Ranges and "what if".** A band around the projection for higher or lower investment returns, and a table of what one change (a point of growth, 100 € a month) does to net worth over the years.
 
 The interface is in Portuguese (Portugal).
 
@@ -27,6 +32,8 @@ Then open http://127.0.0.1:4780. On first run you can import a data file, load a
 ## Where the data lives
 
 One file, outside this repository: `~/.finplan/finplan.json`. Every save keeps the previous version in `~/.finplan/backups` (the 20 newest, plus one a day for 90 days), and any of them can be restored from the Dados screen.
+
+Backups in the same folder do not survive a lost disk. On the Dados screen you can name a second folder (another disk, or a folder that a sync tool watches): every save then copies the current file there, plus one copy per month. That choice is kept in `~/.finplan/config.json`, apart from the data, and a failed copy never blocks a save.
 
 To move to another computer: export the file on the Dados screen, clone this repository there, run it, and import the file.
 
