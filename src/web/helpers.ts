@@ -1,7 +1,22 @@
+import { useState } from 'react';
 import { monthOfDate, type Month } from '../domain/month';
 import type { Category, FinplanData, Scenario } from '../domain/schema';
 
 export const currentMonth = (): Month => monthOfDate(new Date());
+
+/** A choice kept in this browser. Storage can be missing or blocked, so every access may fail. */
+export function useRemembered<T extends string>(key: string, allowed: readonly T[], initial: T): [T, (value: T) => void] {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const stored = localStorage.getItem(key) as T | null;
+      return stored !== null && allowed.includes(stored) ? stored : initial;
+    } catch { return initial; }
+  });
+  return [value, (chosen) => {
+    setValue(chosen);
+    try { localStorage.setItem(key, chosen); } catch { /* the choice lasts for this visit only */ }
+  }];
+}
 
 export const KIND_LABELS: Record<Category['kind'], string> = {
   income: 'Rendimento',

@@ -1,5 +1,4 @@
 import { mdiCalendarCheckOutline } from '@mdi/js';
-import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { goalStatus, monthsWaiting } from '../../domain/analysis';
 import { lastClosedMonth, nextMonthToClose } from '../../domain/engine';
@@ -7,27 +6,13 @@ import { monthTooltip, moneyTick, yearTick, yearTicks } from '../components/char
 import { addMonths } from '../../domain/month';
 import { Button, Card, Empty, Field, Segmented, Stat } from '../components/ui';
 import { money, monthLabel, monthShort, percent, signedMoney } from '../format';
-import { chartColor, currentMonth, goTo, GROUP_LABELS } from '../helpers';
+import { chartColor, currentMonth, goTo, GROUP_LABELS, useRemembered } from '../helpers';
 import { useData } from '../store';
 import { GoalProgress } from './GoalsScreen';
 
 const BACK = ['1', '3', 'all'] as const;
 const AHEAD = ['1', '5', '10', 'all'] as const;
 const years = (value: string): string => (value === 'all' ? 'Tudo' : value === '1' ? '1 ano' : `${value} anos`);
-
-/** A choice kept in this browser. Storage can be missing or blocked, so every access may fail. */
-function useRemembered<T extends string>(key: string, allowed: readonly T[], initial: T): [T, (value: T) => void] {
-  const [value, setValue] = useState<T>(() => {
-    try {
-      const stored = localStorage.getItem(key) as T | null;
-      return stored !== null && allowed.includes(stored) ? stored : initial;
-    } catch { return initial; }
-  });
-  return [value, (chosen) => {
-    setValue(chosen);
-    try { localStorage.setItem(key, chosen); } catch { /* the choice lasts for this visit only */ }
-  }];
-}
 
 export function Dashboard() {
   const { data, projection, baseScenarioId } = useData();

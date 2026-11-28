@@ -211,3 +211,9 @@ tr.section td { background: var(--surface-2); font-size: 0.8rem; font-weight: 65
 .sheet tr.total td { font-weight: 650; border-top: 0; }
 .sheet td.zero { color: var(--muted); opacity: 0.55; }
 .sheet td.negative { color: var(--bad); }
+
+.heat td, .heat th { min-width: 62px; }
+.heat td.average, .heat thead th:last-child { font-weight: 650; border-left: 2px solid var(--border); }
+.heat-legend { display: flex; gap: 18px; flex-wrap: wrap; color: var(--muted); font-size: 0.85rem; margin: 4px 0 10px; }
+.heat-legend .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--border); background: var(--surface); vertical-align: -2px; margin-right: 4px; }
+.card .stats { margin-bottom: 12px; }

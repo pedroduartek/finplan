@@ -1,5 +1,5 @@
 import { monthOfYear, yearOf, type Month } from '../../domain/month';
-import { money, moneyCompact, monthLabel } from '../format';
+import { money, moneyCompact, monthLabel, MONTH_NAMES } from '../format';
 
 interface TooltipProps {
   active?: boolean;
@@ -8,14 +8,14 @@ interface TooltipProps {
 }
 
 /** A single amount, or the two ends of a range. */
-const valueText = (value: unknown): string => {
+const moneyText = (value: unknown): string => {
   if (typeof value === 'number') return money(value);
   if (Array.isArray(value) && typeof value[0] === 'number' && typeof value[1] === 'number') return `${money(value[0])} a ${money(value[1])}`;
   return '';
 };
 
-/** Tooltip for charts whose x axis is a month and whose values are money. */
-export function monthTooltip(showTotal: boolean) {
+/** Tooltip for charts whose x axis is a month. Values are money unless another format is given. */
+export function monthTooltip(showTotal: boolean, valueText: (value: unknown) => string = moneyText) {
   return function MonthTooltip(raw: unknown) {
     const { active, label, payload } = raw as TooltipProps;
     if (!active || !payload?.length || typeof label !== 'string') return null;
@@ -42,5 +42,7 @@ export function yearTicks(months: Month[]): Month[] {
   return januaries.filter((_, index) => index % step === 0);
 }
 
-export const yearTick = (month: Month): string => String(yearOf(month));
+/** "Nov 26": short enough for one tick per month. */
+export const monthTick = (month: Month): string => `${MONTH_NAMES[monthOfYear(month) - 1]!.slice(0, 3)} ${String(yearOf(month)).slice(2)}`;
+export const yearTick =(month: Month): string => String(yearOf(month));
 export const moneyTick = (value: number): string => moneyCompact(value);
