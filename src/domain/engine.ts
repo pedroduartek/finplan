@@ -260,7 +260,10 @@ export interface YearSummary {
   savingsRate: number | null;
   /** Balances at the end of the last month of the year. */
   balances: Record<string, number>;
+  /** Accounts and investments. */
   netWorth: number;
+  /** Net worth with the home and the debt. */
+  worth: number;
 }
 
 export function summarizeYears(results: MonthResult[]): YearSummary[] {
@@ -269,7 +272,7 @@ export function summarizeYears(results: MonthResult[]): YearSummary[] {
     const year = yearOf(result.month);
     const summary = years.get(year) ?? {
       year, months: 0, closedMonths: 0, income: 0, expenses: 0, invested: 0, remaining: 0,
-      savingsRate: null, balances: {}, netWorth: 0,
+      savingsRate: null, balances: {}, netWorth: 0, worth: 0,
     };
     summary.months += 1;
     if (result.status === 'closed') summary.closedMonths += 1;
@@ -279,6 +282,7 @@ export function summarizeYears(results: MonthResult[]): YearSummary[] {
     summary.remaining += result.remaining;
     summary.balances = result.balances;
     summary.netWorth = result.netWorth;
+    summary.worth = worthWithHome(result);
     years.set(year, summary);
   }
   for (const summary of years.values()) {

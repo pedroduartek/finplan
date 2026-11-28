@@ -20,6 +20,7 @@ const tone = (kind: Category['kind'], difference: number): string => {
 
 export function YearScreen({ year: wanted }: { year: number | undefined }) {
   const { data, projection, baseScenarioId } = useData();
+  const financialName = (data.loans ?? []).length > 0 ? 'Património financeiro' : 'Património';
   const results = projection(baseScenarioId);
   const closed = results.filter((r) => r.status === 'closed');
   const years = [...new Set(closed.map((r) => yearOf(r.month)))].sort((a, b) => b - a);
@@ -78,11 +79,11 @@ export function YearScreen({ year: wanted }: { year: number | undefined }) {
         <Stat label="Investido" value={money(review.invested)} detail={against(review.invested, before?.invested)} />
         <Stat label="Sobra" value={signedMoney(review.remaining)} tone={review.remaining < -0.5 ? 'bad' : undefined} detail={against(review.remaining, before?.remaining)} />
         <Stat label="Taxa de poupança" value={percent(review.savingsRate)} detail="Sobra e investimento sobre o rendimento" />
-        <Stat label="Património no fim" value={money(review.netWorthEnd)} detail={`${signedMoney(review.netWorthChange)} no período`} />
+        <Stat label={`${financialName} no fim`} value={money(review.netWorthEnd)} detail={`${signedMoney(review.netWorthChange)} no período`} />
       </div>
 
       <div className="two-columns">
-        <Card title="O que mudou no património" hint="A variação do património separada em três partes.">
+        <Card title={`O que mudou no ${financialName.toLowerCase()}`} hint="A variação das contas e investimentos separada em três partes. A casa e a dívida ficam de fora.">
           <table>
             <tbody>
               <tr><td>Poupado<div className="muted-text">Sobra dos meses e dinheiro investido</div></td><td className="num">{signedMoney(review.saved)}</td></tr>

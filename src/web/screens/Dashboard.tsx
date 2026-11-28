@@ -50,7 +50,7 @@ export function Dashboard() {
   const from = back === 'all' ? '' : addMonths(todayOnChart, -12 * Number(back));
   const until = ahead === 'all' ? '9999-12' : addMonths(todayOnChart, 12 * Number(ahead));
   const worth = results.filter((r) => r.month >= from && r.month <= until).map((r) => ({
-    month: r.month, ...r.balances, netWorth: r.netWorth,
+    month: r.month, ...r.balances, netWorth: worthWithHome(r),
     ...(r.property > 0 || r.debt > 0 ? { home: r.property - r.debt } : {}),
   }));
   const hasHome = worth.some((w) => 'home' in w);
@@ -92,14 +92,14 @@ export function Dashboard() {
       <div className="stats">
         <Stat
           label="Património"
-          value={money(last.netWorth)}
-          detail={yearBefore ? `${signedMoney(last.netWorth - yearBefore.netWorth)} em 12 meses` : undefined}
+          value={money(worthWithHome(last))}
+          detail={yearBefore ? `${signedMoney(worthWithHome(last) - worthWithHome(yearBefore))} em 12 meses` : undefined}
         />
         {data.assets.map((asset) => <Stat key={asset.id} label={asset.name} value={money(last.balances[asset.id] ?? 0)} />)}
         {(data.loans ?? []).length > 0 && (
           <>
             <Stat label="Dívida" value={money(last.debt)} detail={yearBefore ? `${signedMoney(last.debt - yearBefore.debt)} em 12 meses` : undefined} />
-            <Stat label="Com casa e dívida" value={money(worthWithHome(last))} detail={`Património, mais a casa a ${money(last.property)}, menos a dívida`} />
+            <Stat label="Património financeiro" value={money(last.netWorth)} detail="Contas e investimentos, sem a casa" />
           </>
         )}
         <Stat label={`Taxa de poupança (${recent.length} meses)`} value={percent(savingsRate)} detail="Sobra e investimento sobre o rendimento" />
@@ -119,7 +119,7 @@ export function Dashboard() {
         </Card>
       )}
 
-      <Card title="Património" hint={`Uma linha por conta e o total a tracejado.${hasHome ? ' O capital próprio na casa é o valor dela menos a dívida e não entra no total.' : ''} Valores reais até ao último mês fechado; depois, a projeção do cenário base.`}>
+      <Card title="Património" hint={`Uma linha por conta e o total a tracejado.${hasHome ? ' O capital próprio na casa é o valor dela menos a dívida, e entra no total.' : ''} Valores reais até ao último mês fechado; depois, a projeção do cenário base.`}>
         <div className="toolbar" style={{ marginBottom: 8 }}>
           <Field label="Para trás">
             <Segmented label="Anos para trás" value={back} onChange={setBack} options={BACK.map((value) => ({ value, label: years(value) }))} />

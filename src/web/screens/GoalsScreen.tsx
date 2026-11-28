@@ -9,7 +9,7 @@ import { assetName } from '../helpers';
 import { useData } from '../store';
 
 const KIND_NAMES: Record<Goal['kind'], string> = {
-  netWorth: 'Património total',
+  netWorth: 'Património financeiro',
   asset: 'Saldo de uma conta ou investimento',
   emergency: 'Fundo de emergência',
 };
@@ -21,7 +21,7 @@ const forecastText = (status: GoalStatus): string => {
 };
 
 export function goalSubject(data: FinplanData, goal: Goal): string {
-  if (goal.kind === 'netWorth') return 'Património total';
+  if (goal.kind === 'netWorth') return 'Património financeiro';
   if (goal.kind === 'asset') return assetName(data, goal.assetId ?? '');
   return `Conta, ${goal.months} meses de despesas`;
 }
@@ -136,7 +136,7 @@ export function GoalsScreen() {
       )}
 
       <Card>
-        {goals.length === 0 ? <Empty>Ainda não há objetivos. Um fundo de emergência, um valor num investimento ou um património total a atingir.</Empty> : goals.map((goal) => {
+        {goals.length === 0 ? <Empty>Ainda não há objetivos. Um fundo de emergência, um valor num investimento ou um património financeiro a atingir.</Empty> : goals.map((goal) => {
           const baseStatus = goalStatus(data, goal, projection(baseScenarioId));
           const reached = baseStatus.progress !== null && baseStatus.progress >= 1;
           return (

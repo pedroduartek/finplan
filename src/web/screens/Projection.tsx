@@ -20,14 +20,14 @@ interface Metric {
 export function Projection() {
   const { data, projection, baseScenarioId } = useData();
   const metrics: Metric[] = [
-    { id: 'netWorth', label: 'Património', pick: (r) => r.netWorth, returns: true },
+    { id: 'netWorth', label: 'Património', pick: worthWithHome, returns: true },
     ...data.assets.map((asset) => ({ id: `asset:${asset.id}`, label: asset.name, pick: (r: MonthResult) => r.balances[asset.id] ?? 0, returns: asset.kind === 'investment' })),
     { id: 'income', label: 'Rendimento do mês', pick: (r) => r.income, returns: false },
     { id: 'expenses', label: 'Despesas do mês', pick: (r) => r.expenses, returns: false },
     { id: 'remaining', label: 'Sobra do mês', pick: (r) => r.remaining, returns: false },
     ...((data.loans ?? []).length > 0 ? [
       { id: 'debt', label: 'Dívida', pick: (r: MonthResult) => r.debt, returns: false },
-      { id: 'withHome', label: 'Património com casa e dívida', pick: worthWithHome, returns: true },
+      { id: 'financial', label: 'Património financeiro', pick: (r: MonthResult) => r.netWorth, returns: true },
     ] : []),
   ];
   const [metricId, setMetricId] = useState('netWorth');
@@ -119,7 +119,7 @@ export function Projection() {
     })),
   ];
   const futureMarks = marks.filter((mark) => mark.years > 0);
-  const netWorth = (r: MonthResult) => r.netWorth;
+  const netWorth = worthWithHome;
 
   return (
     <>
@@ -291,7 +291,7 @@ export function Projection() {
                   <td className="num">{signedMoney(year.remaining)}</td>
                   <td className="num">{percent(year.savingsRate)}</td>
                   {data.assets.map((asset) => <td key={asset.id} className="num">{money(year.balances[asset.id] ?? 0)}</td>)}
-                  <td className="num"><strong>{money(year.netWorth)}</strong></td>
+                  <td className="num"><strong>{money(year.worth)}</strong></td>
                 </tr>
               ))}
             </tbody>

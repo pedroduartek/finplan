@@ -119,6 +119,7 @@ export function AnalysisScreen() {
   const paidIn = inPeriod(paidInAgainstBalance(data, results, chosen)).map((p) => ({ month: p.month, Saldo: p.balance, 'Dinheiro posto': p.paidIn, Ganho: p.gain }));
   const paidInLast = paidIn.at(-1);
 
+  const financialName = (data.loans ?? []).length > 0 ? 'Património financeiro' : 'Património';
   const bridgeRows = bridge && [
     { name: monthShort(bridge.from), value: bridge.start, range: [0, bridge.start], total: true },
     { name: 'Poupado', value: bridge.saved, range: [bridge.start, bridge.start + bridge.saved], total: false },
@@ -128,7 +129,7 @@ export function AnalysisScreen() {
   ].map((row) => ({
     ...row,
     label: row.total ? money(row.value) : signedMoney(row.value),
-    lines: [[row.total ? 'Património' : 'Variação', row.total ? money(row.value) : signedMoney(row.value)]] as Row['lines'],
+    lines: [[row.total ? financialName : 'Variação', row.total ? money(row.value) : signedMoney(row.value)]] as Row['lines'],
   }));
 
   return (
@@ -249,7 +250,7 @@ export function AnalysisScreen() {
         )}
       </Card>
 
-      <Card title="O que mexeu no património" hint="Do património no início do período ao do fim: o que foi poupado (rendimento menos despesas), o que os investimentos ganharam ou perderam, e o que os registos não explicam.">
+      <Card title={`O que mexeu no ${financialName.toLowerCase()}`} hint="Das contas e investimentos no início do período aos do fim: o que foi poupado (rendimento menos despesas), o que os investimentos ganharam ou perderam, e o que os registos não explicam. A casa e a dívida ficam de fora.">
         {!bridgeRows ? <Empty>É preciso pelo menos dois meses fechados.</Empty> : (
           <ResponsiveContainer width="100%" height={300}>
             <BarChart data={bridgeRows} margin={{ top: 24, right: 16, bottom: 0, left: 8 }}>

@@ -72,7 +72,7 @@ export function SheetScreen() {
     { key: 'remaining', label: 'Sobra', kind: 'total', pick: (r) => r.remaining },
     { key: 'balances', label: 'Saldos no fim do mês', kind: 'section' },
     ...data.assets.map((asset): Row => ({ key: `asset-${asset.id}`, label: asset.name, kind: 'value', pick: (r) => r.balances[asset.id] ?? 0 })),
-    { key: 'net-worth', label: 'Património', kind: 'total', pick: (r) => r.netWorth },
+    { key: 'net-worth', label: (data.loans ?? []).length > 0 ? 'Património financeiro' : 'Património', kind: 'total', pick: (r) => r.netWorth },
     { key: 'gains', label: 'Ganhos dos investimentos', kind: 'value', pick: (r) => r.investmentGains },
     { key: 'deviation', label: 'Diferença por explicar', kind: 'value', pick: (r) => r.deviation },
     ...((data.loans ?? []).length === 0 ? [] : [
@@ -82,7 +82,7 @@ export function SheetScreen() {
         { key: `capital-${loan.id}`, label: `Capital de ${loan.name}`, kind: 'value', pick: (r) => (r.debts[loan.id]?.capital ?? 0) + (r.debts[loan.id]?.extra ?? 0) },
         { key: `debt-${loan.id}`, label: `Dívida de ${loan.name}`, kind: 'value', pick: (r) => r.debts[loan.id]?.balance ?? 0 },
       ]),
-      { key: 'with-home', label: 'Património com casa e dívida', kind: 'total', pick: worthWithHome },
+      { key: 'with-home', label: 'Património', kind: 'total', pick: worthWithHome },
     ] satisfies Row[]),
   ];
 
