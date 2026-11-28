@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { inRealTerms, projectVariant, type Adjustment } from '../../domain/analysis';
 import { lastClosedMonth, nextMonthToClose, summarizeYears, worthWithHome, type MonthResult } from '../../domain/engine';
 import { paidInAgainstBalance } from '../../domain/insights';
 import { addMonths, yearOf, type Month } from '../../domain/month';
 import { monthTooltip, moneyTick, yearTick } from '../components/charts';
-import { Card, Empty, Field, NumberInput, Segmented } from '../components/ui';
+import { Card, Empty, Field, Segmented } from '../components/ui';
 import { money, monthLabel, percent, signedMoney } from '../format';
 import { chartColor, currentMonth } from '../helpers';
 import { useData } from '../store';
@@ -14,8 +14,6 @@ interface Metric {
   id: string;
   label: string;
   pick: (result: MonthResult) => number;
-  /** Whether the return of the investments moves it. */
-  returns: boolean;
   /** The investment it follows, to draw the capital put in next to its balance. */
   investmentId?: string;
   /** Shown as the total of each calendar year instead of the value at its last month. */
@@ -25,19 +23,17 @@ interface Metric {
 export function Projection() {
   const { data, projection, baseScenarioId } = useData();
   const metrics: Metric[] = [
-    { id: 'netWorth', label: 'Património', pick: worthWithHome, returns: true },
-    ...data.assets.map((asset) => ({ id: `asset:${asset.id}`, label: asset.name, pick: (r: MonthResult) => r.balances[asset.id] ?? 0, returns: asset.kind === 'investment', investmentId: asset.kind === 'investment' ? asset.id : undefined })),
-    { id: 'income', label: 'Rendimento anual', pick: (r) => r.income, returns: false, yearly: true },
-    { id: 'expenses', label: 'Despesas anuais', pick: (r) => r.expenses, returns: false, yearly: true },
-    { id: 'remaining', label: 'Sobra anual', pick: (r) => r.remaining, returns: false, yearly: true },
-    ...((data.loans ?? []).length > 0 ? [{ id: 'debt', label: 'Dívida', pick: (r: MonthResult) => r.debt, returns: false }] : []),
+    { id: 'netWorth', label: 'Património', pick: worthWithHome },
+    ...data.assets.map((asset) => ({ id: `asset:${asset.id}`, label: asset.name, pick: (r: MonthResult) => r.balances[asset.id] ?? 0, investmentId: asset.kind === 'investment' ? asset.id : undefined })),
+    { id: 'income', label: 'Rendimento anual', pick: (r) => r.income, yearly: true },
+    { id: 'expenses', label: 'Despesas anuais', pick: (r) => r.expenses, yearly: true },
+    { id: 'remaining', label: 'Sobra anual', pick: (r) => r.remaining, yearly: true },
+    ...((data.loans ?? []).length > 0 ? [{ id: 'debt', label: 'Dívida', pick: (r: MonthResult) => r.debt }] : []),
   ];
   const [metricId, setMetricId] = useState('netWorth');
   const [hidden, setHidden] = useState<string[]>([]);
   const [tableScenario, setTableScenario] = useState(baseScenarioId);
   const [terms, setTerms] = useState<'nominal' | 'real'>('nominal');
-  const [range, setRange] = useState<'off' | 'on'>('off');
-  const [points, setPoints] = useState<number | undefined>(0.02);
   const metric = metrics.find((m) => m.id === metricId) ?? metrics[0]!;
 
   const lastClosed = lastClosedMonth(data);
@@ -64,17 +60,6 @@ export function Projection() {
   const from: Month = nextMonthToClose(data) ?? months[0]!;
   const variant = (scenarioId: string, adjustment: Adjustment) => view(projectVariant(data, scenarioId, from, adjustment));
 
-  // The range belongs to one scenario: the first one on the chart.
-  const ranged = range === 'on' && metric.returns && points !== undefined && points > 0 ? shown[0] : undefined;
-  const low = ranged ? new Map(variant(ranged.scenario.id, { returns: -points! }).map((r) => [r.month, r])) : null;
-  const high = ranged ? new Map(variant(ranged.scenario.id, { returns: points! }).map((r) => [r.month, r])) : null;
-  const rangeAt = (month: Month): [number, number] | null => {
-    const bottom = low?.get(month);
-    const top = high?.get(month);
-    return bottom && top && month >= from ? [metric.pick(bottom), metric.pick(top)] : null;
-  };
-  const rangeName = `Intervalo de ${ranged?.scenario.name ?? ''}`;
-
   // Capital put into the chosen investment, per scenario: first recorded balance plus every contribution.
   const investmentId = metric.investmentId;
   const paidIn = new Map(scenarios.map((s) => [s.scenario.id, new Map(
@@ -98,9 +83,7 @@ export function Projection() {
   const yearEnds = months.filter((month, index) => index === months.length - 1 || yearOf(months[index + 1]!) !== yearOf(month));
   const tickStep = Math.max(1, Math.ceil(yearEnds.length / 10));
   const chart = yearEnds.map((month) => {
-    const point: Record<string, number | string | [number, number]> = { month };
-    const band = rangeAt(month);
-    if (band) point.range = band;
+    const point: Record<string, number | string> = { month };
     for (const s of shown) {
       const value = values.get(s.scenario.id)?.get(month);
       if (value !== undefined) point[s.scenario.id] = value;
@@ -193,7 +176,6 @@ export function Projection() {
               <XAxis dataKey="month" ticks={yearEnds.filter((_, index) => index % tickStep === 0)} tickFormatter={yearTick} tickLine={false} />
               <YAxis tickFormatter={moneyTick} tickLine={false} axisLine={false} width={64} />
               <Tooltip content={monthTooltip(false, undefined, metric.yearly ? yearTick : monthLabel)} />
-              {ranged && <Area type="monotone" dataKey="range" name={rangeName} stroke="none" fill={ranged.color} fillOpacity={0.18} isAnimationActive={false} activeDot={false} />}
               {shown.map((s) => (
                 <Line key={s.scenario.id} type={metric.yearly ? 'linear' : 'monotone'} dataKey={s.scenario.id} name={s.scenario.name} stroke={s.color} strokeWidth={2} dot={false} isAnimationActive={false} />
               ))}
@@ -205,56 +187,6 @@ export function Projection() {
             </ComposedChart>
           </ResponsiveContainer>
         )}
-        {metric.returns && (
-          <div className="form-row" style={{ marginTop: 12 }}>
-            <Field label="Intervalo do rendimento dos investimentos" group>
-              <Segmented label="Intervalo do rendimento" value={range} onChange={setRange} options={[{ value: 'off', label: 'Esconder' }, { value: 'on', label: 'Mostrar' }]} />
-            </Field>
-            {range === 'on' && (
-              <Field label="Pontos acima e abaixo da taxa anual">
-                <NumberInput label="Pontos acima e abaixo" width="narrow" scale={100} suffix="pontos" value={points} onChange={setPoints} />
-              </Field>
-            )}
-          </div>
-        )}
-      </Card>
-
-      <Card title="Marcos" hint={`${metric.label} em cada cenário, a contar de ${monthLabel(reference)}.`}>
-        <div className="table-scroll">
-          <table className="even">
-            <thead>
-              <tr>
-                <th>Cenário</th>
-                {marks.map((mark) => <th key={mark.month} className="num">{mark.years === 0 ? 'Agora' : `Daqui a ${mark.years} anos`}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {scenarios.map((s) => (
-                <tr key={s.scenario.id}>
-                  <td><span className="dot" style={{ background: s.color }} /> {s.scenario.name}</td>
-                  {marks.map((mark) => {
-                    const value = values.get(s.scenario.id)?.get(mark.month) ?? null;
-                    const baseValue = values.get(base.scenario.id)?.get(mark.month) ?? null;
-                    const difference = value !== null && baseValue !== null && s !== base ? value - baseValue : null;
-                    const paid = paidIn.get(s.scenario.id)?.get(mark.month);
-                    const band = s === ranged && mark.years > 0 ? rangeAt(mark.month) : null;
-                    return (
-                      <td key={mark.month} className="num">
-                        {value === null ? '' : money(value)}
-                        {difference !== null && Math.abs(difference) >= 0.5 && <div className="muted-text">{signedMoney(difference)} face ao base</div>}
-                        {paid !== undefined && value !== null && <>
-                          <div className="muted-text">{money(paid)} investidos</div>
-                          <div className="muted-text">{signedMoney(value - paid)} de ganho</div>
-                        </>}
-                        {band && <div className="muted-text">{money(band[0])} a {money(band[1])}</div>}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       </Card>
 
       {futureMarks.length > 0 && (
