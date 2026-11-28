@@ -37,5 +37,12 @@ export function parseNumber(text: string): number | null {
 export const numberText = (value: number | undefined, decimals = 2): string =>
   value === undefined ? '' : String(Number(value.toFixed(decimals))).replace('.', ',');
 
+/** "30k" becomes "30000" and "1,5k" becomes "1500"; any other text comes back as it is. */
+export function expandThousands(text: string): string {
+  const match = /^(.*\d)\s*k$/i.exec(text.trim());
+  const amount = match ? parseNumber(match[1]!) : null;
+  return amount === null ? text : numberText(amount * 1000);
+}
+
 export const dateTimeLabel = (iso: string): string =>
   new Date(iso).toLocaleString('pt-PT', { dateStyle: 'medium', timeStyle: 'short' });

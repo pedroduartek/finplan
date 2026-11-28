@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { MONTH_NAMES, numberText, parseNumber, round2 } from '../format';
+import { expandThousands, MONTH_NAMES, numberText, parseNumber, round2 } from '../format';
 
 export function Icon({ path, size = 20 }: { path: string; size?: number }) {
   return (
@@ -77,7 +77,7 @@ export function NumberInput({ value, onChange, scale = 1, suffix = '€', placeh
         onFocus={(event) => { setDraft(text); event.target.select(); }}
         onBlur={() => setDraft(null)}
         onChange={(event) => {
-          const next = event.target.value;
+          const next = scale === 1 ? expandThousands(event.target.value) : event.target.value;
           setDraft(next);
           if (next.trim() === '') return onChange(undefined);
           const parsed = parseNumber(next);
