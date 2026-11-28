@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Area, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { inRealTerms, projectVariant, type Adjustment } from '../../domain/analysis';
-import { lastClosedMonth, nextMonthToClose, summarizeYears, type MonthResult } from '../../domain/engine';
+import { lastClosedMonth, nextMonthToClose, summarizeYears, worthWithHome, type MonthResult } from '../../domain/engine';
 import { addMonths, type Month } from '../../domain/month';
 import { monthTooltip, moneyTick, yearTick, yearTicks } from '../components/charts';
 import { Card, Empty, Field, NumberInput, Segmented } from '../components/ui';
@@ -25,6 +25,10 @@ export function Projection() {
     { id: 'income', label: 'Rendimento do mês', pick: (r) => r.income, returns: false },
     { id: 'expenses', label: 'Despesas do mês', pick: (r) => r.expenses, returns: false },
     { id: 'remaining', label: 'Sobra do mês', pick: (r) => r.remaining, returns: false },
+    ...((data.loans ?? []).length > 0 ? [
+      { id: 'debt', label: 'Dívida', pick: (r: MonthResult) => r.debt, returns: false },
+      { id: 'withHome', label: 'Património com casa e dívida', pick: worthWithHome, returns: true },
+    ] : []),
   ];
   const [metricId, setMetricId] = useState('netWorth');
   const [hidden, setHidden] = useState<string[]>([]);

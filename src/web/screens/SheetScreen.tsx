@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MonthResult } from '../../domain/engine';
+import { worthWithHome, type MonthResult } from '../../domain/engine';
 import { yearOf } from '../../domain/month';
 import type { Category } from '../../domain/schema';
 import { Card, Empty, Field } from '../components/ui';
@@ -75,6 +75,15 @@ export function SheetScreen() {
     { key: 'net-worth', label: 'Património', kind: 'total', pick: (r) => r.netWorth },
     { key: 'gains', label: 'Ganhos dos investimentos', kind: 'value', pick: (r) => r.investmentGains },
     { key: 'deviation', label: 'Diferença por explicar', kind: 'value', pick: (r) => r.deviation },
+    ...((data.loans ?? []).length === 0 ? [] : [
+      { key: 'loans', label: 'Crédito', kind: 'section' },
+      ...(data.loans ?? []).flatMap((loan): Row[] => [
+        { key: `interest-${loan.id}`, label: `Juros de ${loan.name}`, kind: 'value', pick: (r) => r.debts[loan.id]?.interest ?? 0 },
+        { key: `capital-${loan.id}`, label: `Capital de ${loan.name}`, kind: 'value', pick: (r) => (r.debts[loan.id]?.capital ?? 0) + (r.debts[loan.id]?.extra ?? 0) },
+        { key: `debt-${loan.id}`, label: `Dívida de ${loan.name}`, kind: 'value', pick: (r) => r.debts[loan.id]?.balance ?? 0 },
+      ]),
+      { key: 'with-home', label: 'Património com casa e dívida', kind: 'total', pick: worthWithHome },
+    ] satisfies Row[]),
   ];
 
   const yearSelect = (label: string, value: number, onChange: (year: number) => void, allowed: number[]) => (

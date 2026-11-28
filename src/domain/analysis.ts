@@ -40,6 +40,11 @@ export function inRealTerms(results: MonthResult[], reference: Month, inflation:
       plannedCash: money(result.plannedCash),
       deviation: money(result.deviation),
       investmentGains: money(result.investmentGains),
+      debts: Object.fromEntries(Object.entries(result.debts).map(([loanId, row]) => [loanId, {
+        ...row, balance: row.balance * factor, interest: row.interest * factor, capital: row.capital * factor, extra: row.extra * factor, fee: row.fee * factor,
+      }])),
+      debt: result.debt * factor,
+      property: result.property * factor,
     };
   });
 }
@@ -129,7 +134,7 @@ export function projectVariant(data: FinplanData, scenarioId: string, from: Mont
 
   const variantId = `variant-of-${scenarioId}`;
   return project(
-    { ...data, scenarios: [...data.scenarios, { id: variantId, name: variantId, rules, events, assetGrowth }] },
+    { ...data, scenarios: [...data.scenarios, { id: variantId, name: variantId, rules, events, assetGrowth, repayments: effective.repayments }] },
     variantId,
   );
 }

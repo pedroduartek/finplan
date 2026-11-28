@@ -1,5 +1,6 @@
 import { addMonths, monthOfYear, monthRange, yearOf, type Month } from './month';
-import type { AssetGrowth, FinplanData, MonthRecord, PlannedEvent, Rule, Scenario } from './schema';
+import { loanSchedule, type DebtResult } from './loans';
+import type { AssetGrowth, FinplanData, MonthRecord, PlannedEvent, Repayment, Rule, Scenario } from './schema';
 
 export interface MonthResult {
   month: Month;
@@ -26,12 +27,22 @@ export interface MonthResult {
   /** What the investments gained or lost in value, apart from the money put in. Null in the first month. */
   investmentGains: number | null;
   savingsRate: number | null;
+  /** Each loan in the month, from the month the loan starts until it is repaid. */
+  debts: Record<string, DebtResult>;
+  /** What is owed on every loan. Not part of netWorth. */
+  debt: number;
+  /** What the homes that secure the loans are worth. Not part of netWorth. */
+  property: number;
 }
+
+/** Net worth with the homes added and the loans taken off. */
+export const worthWithHome = (result: MonthResult): number => result.netWorth + result.property - result.debt;
 
 export interface EffectiveScenario {
   rules: Rule[];
   events: PlannedEvent[];
   assetGrowth: AssetGrowth[];
+  repayments: Repayment[];
 }
 
 export function findScenario(data: FinplanData, scenarioId: string): Scenario {
@@ -44,7 +55,7 @@ export function findScenario(data: FinplanData, scenarioId: string): Scenario {
 export function effectiveScenario(data: FinplanData, scenarioId: string): EffectiveScenario {
   const scenario = findScenario(data, scenarioId);
   const parent = scenario.parentId ? findScenario(data, scenario.parentId) : undefined;
-  if (!parent) return { rules: scenario.rules, events: scenario.events, assetGrowth: scenario.assetGrowth };
+  if (!parent) return { rules: scenario.rules, events: scenario.events, assetGrowth: scenario.assetGrowth, repayments: scenario.repayments ?? [] };
 
   const rules = new Map(parent.rules.map((r) => [`${r.categoryId}|${r.from}`, r]));
   for (const rule of scenario.rules) rules.set(`${rule.categoryId}|${rule.from}`, rule);
@@ -55,6 +66,7 @@ export function effectiveScenario(data: FinplanData, scenarioId: string): Effect
     rules: [...rules.values()],
     events: [...parent.events.filter((e) => !disabled.has(e.id)), ...scenario.events],
     assetGrowth: [...growth.values()],
+    repayments: [...(parent.repayments ?? []), ...(scenario.repayments ?? [])],
   };
 }
 
@@ -87,7 +99,8 @@ export const inflationOf = (data: FinplanData, month: Month): number =>
  * Pure: the same data and scenario always give the same result, and nothing is rounded on the way.
  */
 export function project(data: FinplanData, scenarioId: string): MonthResult[] {
-  const { rules, events, assetGrowth } = effectiveScenario(data, scenarioId);
+  const { rules, events, assetGrowth, repayments } = effectiveScenario(data, scenarioId);
+  const loans = (data.loans ?? []).map((loan) => ({ loan, rows: new Map(loanSchedule(data, loan, repayments).map((row) => [row.month, row])) }));
   const records = new Map<Month, MonthRecord>(data.months.map((m) => [m.month, m]));
   const firstRecord = firstRecordedMonth(data);
   const firstPlanned = earliest([...rules.map((r) => r.from), ...events.map((e) => e.from)]);
@@ -136,6 +149,19 @@ export function project(data: FinplanData, scenarioId: string): MonthResult[] {
       if (!eventHappensIn(event, month) || budget[event.categoryId] === undefined) continue;
       const basedOn = event.basedOnCategoryId ? (base[event.basedOnCategoryId] ?? 0) : 0;
       budget[event.categoryId] = budget[event.categoryId]! + event.amount + basedOn;
+    }
+
+    const debts: Record<string, DebtResult> = {};
+    let debt = 0;
+    let property = 0;
+    for (const { loan, rows } of loans) {
+      if (month < loan.from) continue;
+      property += loan.propertyValue ?? 0;
+      const row = rows.get(month);
+      if (!row) continue;
+      debts[loan.id] = row;
+      debt += row.balance;
+      if (loan.categoryId && budget[loan.categoryId] !== undefined) budget[loan.categoryId]! += row.interest + row.capital + row.extra + row.fee;
     }
 
     const record = records.get(month);
@@ -212,6 +238,9 @@ export function project(data: FinplanData, scenarioId: string): MonthResult[] {
       deviation,
       investmentGains,
       savingsRate: income !== 0 ? (remaining + invested) / income : null,
+      debts,
+      debt,
+      property,
     };
     results.push(result);
     previous = result;

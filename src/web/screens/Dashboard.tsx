@@ -1,7 +1,7 @@
 import { mdiCalendarCheckOutline } from '@mdi/js';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { goalStatus, monthsWaiting } from '../../domain/analysis';
-import { lastClosedMonth, nextMonthToClose } from '../../domain/engine';
+import { lastClosedMonth, nextMonthToClose, worthWithHome } from '../../domain/engine';
 import { monthTooltip, moneyTick, yearTick, yearTicks } from '../components/charts';
 import { addMonths } from '../../domain/month';
 import { Button, Card, Empty, Field, Segmented, Stat } from '../components/ui';
@@ -92,6 +92,12 @@ export function Dashboard() {
           detail={yearBefore ? `${signedMoney(last.netWorth - yearBefore.netWorth)} em 12 meses` : undefined}
         />
         {data.assets.map((asset) => <Stat key={asset.id} label={asset.name} value={money(last.balances[asset.id] ?? 0)} />)}
+        {(data.loans ?? []).length > 0 && (
+          <>
+            <Stat label="Dívida" value={money(last.debt)} detail={yearBefore ? `${signedMoney(last.debt - yearBefore.debt)} em 12 meses` : undefined} />
+            <Stat label="Com casa e dívida" value={money(worthWithHome(last))} detail={`Património, mais a casa a ${money(last.property)}, menos a dívida`} />
+          </>
+        )}
         <Stat label={`Taxa de poupança (${recent.length} meses)`} value={percent(savingsRate)} detail="Sobra e investimento sobre o rendimento" />
         <Stat
           label="Diferença por explicar"

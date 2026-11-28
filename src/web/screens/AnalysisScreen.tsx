@@ -101,6 +101,9 @@ export function AnalysisScreen() {
   const name = (id: string) => categoryName(data, id);
 
   const savings = inPeriod(savingsSeries(results));
+  const periodIncome = shown.reduce((total, r) => total + r.income, 0);
+  const periodSaved = shown.reduce((total, r) => total + r.remaining + r.invested, 0);
+  const periodCapital = shown.reduce((total, r) => total + Object.values(r.debts).reduce((sum, debt) => sum + debt.capital + debt.extra, 0), 0);
   const split = inPeriod(incomeSplit(data, results));
   const splitIncome = split.reduce((total, s) => total + s.income, 0);
   const splitKeys = SPLIT.filter((part) => part.key !== 'other' || split.some((s) => Math.abs(s.other) > 0.0005));
@@ -142,6 +145,12 @@ export function AnalysisScreen() {
       </header>
 
       <Card title="Taxa de poupança" hint="Parte do rendimento de cada mês que sobrou na conta ou foi investida. A linha junta os últimos 12 meses e mostra a tendência sem o ruído de cada mês.">
+        {periodCapital > 0 && periodIncome > 0 && (
+          <div className="stats">
+            <Stat label="Taxa de poupança do período" value={percent(periodSaved / periodIncome)} detail="Sobra e investimento" />
+            <Stat label="Com o capital do crédito" value={percent((periodSaved + periodCapital) / periodIncome)} detail={`${money(periodCapital)} de dívida abatida no período`} />
+          </div>
+        )}
         <ResponsiveContainer width="100%" height={280}>
           <ComposedChart data={savings} margin={{ top: 8, right: 16, bottom: 0, left: 8 }}>
             <CartesianGrid vertical={false} />

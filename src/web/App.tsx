@@ -1,4 +1,4 @@
-import { mdiBullseyeArrow, mdiChartBoxOutline, mdiCalendarMonthOutline, mdiCalendarTextOutline, mdiChartLine, mdiClose, mdiDatabaseOutline, mdiFinance, mdiTable, mdiTuneVariant, mdiViewDashboardOutline } from '@mdi/js';
+import { mdiBullseyeArrow, mdiChartBoxOutline, mdiCalendarMonthOutline, mdiCalendarTextOutline, mdiChartLine, mdiClose, mdiDatabaseOutline, mdiFinance, mdiHomeCityOutline, mdiTable, mdiTuneVariant, mdiViewDashboardOutline } from '@mdi/js';
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
 import { monthsWaiting } from '../domain/analysis';
 import { exampleData } from '../domain/example';
@@ -11,6 +11,7 @@ import { Assumptions } from './screens/Assumptions';
 import { Dashboard } from './screens/Dashboard';
 import { DataScreen } from './screens/DataScreen';
 import { GoalsScreen } from './screens/GoalsScreen';
+import { LoanScreen } from './screens/LoanScreen';
 import { YearScreen } from './screens/YearScreen';
 import { MonthScreen } from './screens/MonthScreen';
 import { Projection } from './screens/Projection';
@@ -24,6 +25,7 @@ const SECTIONS = [
   { path: 'projecao', label: 'Projeção', icon: mdiChartLine },
   { path: 'analise', label: 'Análise', icon: mdiChartBoxOutline },
   { path: 'folha', label: 'Folha', icon: mdiTable },
+  { path: 'credito', label: 'Crédito', icon: mdiHomeCityOutline },
   { path: 'objetivos', label: 'Objetivos', icon: mdiBullseyeArrow },
   { path: 'pressupostos', label: 'Pressupostos', icon: mdiTuneVariant },
   { path: 'dados', label: 'Dados', icon: mdiDatabaseOutline },
@@ -172,6 +174,7 @@ export function App() {
         {active === 'projecao' && <Projection />}
         {active === 'analise' && <AnalysisScreen />}
         {active === 'folha' && <SheetScreen />}
+        {active === 'credito' && <LoanScreen />}
         {active === 'objetivos' && <GoalsScreen />}
         {active === 'pressupostos' && <Assumptions />}
         {active === 'dados' && <DataScreen />}

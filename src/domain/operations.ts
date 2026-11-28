@@ -63,6 +63,7 @@ export function reopenLastMonth(data: FinplanData): FinplanData {
   record.closed = false;
   delete record.balances;
   delete record.planned;
+  delete record.debts;
   return next;
 }
 

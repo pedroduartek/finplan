@@ -39,6 +39,8 @@ export const monthRecordSchema = z.object({
   balances: z.record(id, money).optional(),
   /** Closed months: what the plan gave for the month when it was closed, kept to compare with what happened. */
   planned: z.record(id, money).optional(),
+  /** Closed months: what was still owed on each loan at the end of the month, when it was checked. */
+  debts: z.record(id, money).optional(),
   note: z.string().max(2000).optional(),
 });
 
@@ -76,6 +78,42 @@ export const assetGrowthSchema = z.object({
   compounding: z.enum(['yearly', 'monthly']),
 });
 
+/** A yearly interest rate of a loan from a month on. */
+export const loanRateSchema = z.object({
+  from: month,
+  annualRate: rate,
+  /** Share of any capital repaid ahead of schedule that the bank charges while this rate applies. */
+  earlyRepaymentFee: rate.optional(),
+});
+
+/** A loan repaid in constant instalments, recalculated whenever the rate changes. */
+export const loanSchema = z.object({
+  id,
+  name: z.string().min(1).max(80),
+  /** The month the plan starts from, and what was owed at its end. */
+  from: month,
+  amount: money.positive(),
+  /** The month of the last instalment. */
+  end: month,
+  rates: z.array(loanRateSchema).min(1),
+  /** The expense category that pays the instalment: the plan adds the instalment to its budget. */
+  categoryId: id.optional(),
+  /** What the home that secures the loan is worth, to show net worth with the home and the debt. */
+  propertyValue: money.optional(),
+});
+
+/** Capital repaid ahead of schedule: once, or every month. */
+export const repaymentSchema = z.object({
+  id,
+  loanId: id,
+  amount: money.positive(),
+  recurrence: z.enum(['once', 'monthly']),
+  from: month,
+  until: month.optional(),
+  /** payment: same end, lower instalment. term: same instalment, earlier end. */
+  effect: z.enum(['payment', 'term']),
+});
+
 export const scenarioSchema = z.object({
   id,
   name: z.string().min(1).max(80),
@@ -85,6 +123,7 @@ export const scenarioSchema = z.object({
   events: z.array(eventSchema),
   assetGrowth: z.array(assetGrowthSchema),
   disabledEventIds: z.array(id).optional(),
+  repayments: z.array(repaymentSchema).optional(),
 });
 
 /** Something to reach: an amount of net worth or of one asset, or a cash cushion of some months of spending. */
@@ -118,6 +157,7 @@ const baseDataSchema = z.object({
   months: z.array(monthRecordSchema),
   scenarios: z.array(scenarioSchema).min(1),
   goals: z.array(goalSchema).optional(),
+  loans: z.array(loanSchema).optional(),
 });
 
 export type Category = z.infer<typeof categorySchema>;
@@ -128,6 +168,9 @@ export type PlannedEvent = z.infer<typeof eventSchema>;
 export type AssetGrowth = z.infer<typeof assetGrowthSchema>;
 export type Scenario = z.infer<typeof scenarioSchema>;
 export type Goal = z.infer<typeof goalSchema>;
+export type Loan = z.infer<typeof loanSchema>;
+export type LoanRate = z.infer<typeof loanRateSchema>;
+export type Repayment = z.infer<typeof repaymentSchema>;
 export type FinplanData = z.infer<typeof baseDataSchema>;
 
 type Issue = { path: (string | number)[]; message: string };
@@ -167,8 +210,19 @@ export function integrityIssues(data: FinplanData): Issue[] {
     if (category.group && category.kind !== 'expense') add(['categories', index, 'group'], 'Only expense categories have a group');
   });
 
+  const loans = new Map((data.loans ?? []).map((loan) => [loan.id, loan]));
+  for (const repeated of duplicates((data.loans ?? []).map((loan) => loan.id))) add(['loans'], `Duplicate loan id "${repeated}"`);
+  (data.loans ?? []).forEach((loan, index) => {
+    if (loan.end <= loan.from) add(['loans', index, 'end'], 'The loan must end after it starts');
+    if (loan.categoryId && categories.get(loan.categoryId)?.kind !== 'expense') add(['loans', index, 'categoryId'], 'The instalment is paid from an expense category');
+    for (const repeated of duplicates(loan.rates.map((r) => r.from))) add(['loans', index, 'rates'], `More than one rate from ${repeated}`);
+  });
+
   const cashId = cashAssets[0]?.id;
   data.months.forEach((record, index) => {
+    for (const loanId of Object.keys(record.debts ?? {})) {
+      if (!loans.has(loanId)) add(['months', index, 'debts', loanId], `Unknown loan "${loanId}"`);
+    }
     for (const categoryId of Object.keys(record.amounts)) {
       if (!categories.has(categoryId)) add(['months', index, 'amounts', categoryId], `Unknown category "${categoryId}"`);
     }
@@ -222,6 +276,11 @@ export function integrityIssues(data: FinplanData): Issue[] {
       if (event.basedOnCategoryId && !categories.has(event.basedOnCategoryId)) add([...eventPath, 'basedOnCategoryId'], `Unknown category "${event.basedOnCategoryId}"`);
       if (event.recurrence === 'yearly' && !event.monthsOfYear?.length) add([...eventPath, 'monthsOfYear'], 'A yearly event needs at least one month');
       if (event.until && event.until < event.from) add([...eventPath, 'until'], 'The end cannot come before the start');
+    });
+    (scenario.repayments ?? []).forEach((repayment, repaymentIndex) => {
+      const repaymentPath = [...path, 'repayments', repaymentIndex];
+      if (!loans.has(repayment.loanId)) add([...repaymentPath, 'loanId'], `Unknown loan "${repayment.loanId}"`);
+      if (repayment.until && repayment.until < repayment.from) add([...repaymentPath, 'until'], 'The end cannot come before the start');
     });
     scenario.assetGrowth.forEach((growth, growthIndex) => {
       if (assets.get(growth.assetId)?.kind !== 'investment') add([...path, 'assetGrowth', growthIndex, 'assetId'], 'Growth applies to investment assets only');
