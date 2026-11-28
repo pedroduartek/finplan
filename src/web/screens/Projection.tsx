@@ -3,7 +3,7 @@ import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveCont
 import { inRealTerms, projectVariant, type Adjustment } from '../../domain/analysis';
 import { lastClosedMonth, nextMonthToClose, summarizeYears, worthWithHome, type MonthResult } from '../../domain/engine';
 import { paidInAgainstBalance } from '../../domain/insights';
-import { addMonths, type Month } from '../../domain/month';
+import { addMonths, yearOf, type Month } from '../../domain/month';
 import { monthTooltip, moneyTick, yearTick, yearTicks } from '../components/charts';
 import { Card, Empty, Field, NumberInput, Segmented } from '../components/ui';
 import { money, monthLabel, percent, signedMoney } from '../format';
@@ -18,6 +18,8 @@ interface Metric {
   returns: boolean;
   /** The investment it follows, to draw the capital put in next to its balance. */
   investmentId?: string;
+  /** Shown as the total of each calendar year instead of month by month. */
+  yearly?: boolean;
 }
 
 export function Projection() {
@@ -25,7 +27,7 @@ export function Projection() {
   const metrics: Metric[] = [
     { id: 'netWorth', label: 'Património', pick: worthWithHome, returns: true },
     ...data.assets.map((asset) => ({ id: `asset:${asset.id}`, label: asset.name, pick: (r: MonthResult) => r.balances[asset.id] ?? 0, returns: asset.kind === 'investment', investmentId: asset.kind === 'investment' ? asset.id : undefined })),
-    { id: 'income', label: 'Rendimento do mês', pick: (r) => r.income, returns: false },
+    { id: 'income', label: 'Rendimento anual', pick: (r) => r.income, returns: false, yearly: true },
     { id: 'expenses', label: 'Despesas do mês', pick: (r) => r.expenses, returns: false },
     { id: 'remaining', label: 'Sobra do mês', pick: (r) => r.remaining, returns: false },
     ...((data.loans ?? []).length > 0 ? [
@@ -83,14 +85,25 @@ export function Projection() {
   )]));
   const paidInKey = (scenarioId: string) => `paid:${scenarioId}`;
 
-  const byMonth = new Map(shown.map((s) => [s.scenario.id, new Map(s.results.map((r) => [r.month, r]))]));
+  // A yearly metric shows, on every month, the total of that calendar year.
+  const valuesOf = (results: MonthResult[]): Map<Month, number> => {
+    if (!metric.yearly) return new Map(results.map((r) => [r.month, metric.pick(r)]));
+    const totals = new Map<number, { sum: number; months: number }>();
+    for (const r of results) {
+      const total = totals.get(yearOf(r.month)) ?? { sum: 0, months: 0 };
+      totals.set(yearOf(r.month), { sum: total.sum + metric.pick(r), months: total.months + 1 });
+    }
+    // A year with months missing would look like a drop, so it is left out.
+    return new Map(results.filter((r) => totals.get(yearOf(r.month))!.months === 12).map((r) => [r.month, totals.get(yearOf(r.month))!.sum]));
+  };
+  const values = new Map(scenarios.map((s) => [s.scenario.id, valuesOf(s.results)]));
   const chart = months.map((month) => {
     const point: Record<string, number | string | [number, number]> = { month };
     const band = rangeAt(month);
     if (band) point.range = band;
     for (const s of shown) {
-      const result = byMonth.get(s.scenario.id)?.get(month);
-      if (result) point[s.scenario.id] = metric.pick(result);
+      const value = values.get(s.scenario.id)?.get(month);
+      if (value !== undefined) point[s.scenario.id] = value;
       const paid = paidIn.get(s.scenario.id)?.get(month);
       if (paid !== undefined) point[paidInKey(s.scenario.id)] = paid;
     }
@@ -135,6 +148,7 @@ export function Projection() {
   const termsHint = real
     ? `Valores futuros em euros de ${monthLabel(lastClosed ?? today)}, com inflação de ${percent(inflation, 2)} por ano${ownYears.map((year) => `, ${percent(byYear[year]!, 2)} em ${year}`).join('')}.`
     : 'Valores nominais, sem descontar a inflação.';
+  const yearlyHint = ' Cada ano mostra o seu total, de Janeiro a Dezembro: os meses fechados mais a previsão dos restantes. Um ano sem os doze meses fica de fora.';
   const investedHint = ' A tracejado, o capital investido: o primeiro saldo registado mais tudo o que lá foi posto desde então.';
 
   return (
@@ -158,7 +172,7 @@ export function Projection() {
       </header>
       {inflation === undefined && <p className="hint" style={{ marginTop: -12, marginBottom: 16 }}>Para ver em euros de hoje, defina a inflação no ecrã Dados.</p>}
 
-      <Card title={metric.label} hint={termsHint + (metric.investmentId ? investedHint : '')} actions={scenarios.length > 1 &&
+      <Card title={metric.label} hint={termsHint + (metric.investmentId ? investedHint : '') + (metric.yearly ? yearlyHint : '')} actions={scenarios.length > 1 &&
         <div className="chips">
           {scenarios.map((s) => {
             const on = !hidden.includes(s.scenario.id);
@@ -180,7 +194,7 @@ export function Projection() {
               <Tooltip content={monthTooltip(false)} />
               {ranged && <Area type="monotone" dataKey="range" name={rangeName} stroke="none" fill={ranged.color} fillOpacity={0.18} isAnimationActive={false} activeDot={false} />}
               {shown.map((s) => (
-                <Line key={s.scenario.id} type="monotone" dataKey={s.scenario.id} name={s.scenario.name} stroke={s.color} strokeWidth={2} dot={false} isAnimationActive={false} />
+                <Line key={s.scenario.id} type={metric.yearly ? 'stepAfter' : 'monotone'} dataKey={s.scenario.id} name={s.scenario.name} stroke={s.color} strokeWidth={2} dot={false} isAnimationActive={false} />
               ))}
               {investmentId && shown.map((s) => (
                 <Line key={paidInKey(s.scenario.id)} type="linear" dataKey={paidInKey(s.scenario.id)} name={scenarios.length > 1 ? `Capital investido em ${s.scenario.name}` : 'Capital investido'}
@@ -218,8 +232,8 @@ export function Projection() {
                 <tr key={s.scenario.id}>
                   <td><span className="dot" style={{ background: s.color }} /> {s.scenario.name}</td>
                   {marks.map((mark) => {
-                    const value = valueAt(s.results, mark.month);
-                    const baseValue = valueAt(base.results, mark.month);
+                    const value = values.get(s.scenario.id)?.get(mark.month) ?? null;
+                    const baseValue = values.get(base.scenario.id)?.get(mark.month) ?? null;
                     const difference = value !== null && baseValue !== null && s !== base ? value - baseValue : null;
                     const paid = paidIn.get(s.scenario.id)?.get(mark.month);
                     const band = s === ranged && mark.years > 0 ? rangeAt(mark.month) : null;
