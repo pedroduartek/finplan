@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { worthWithHome, type MonthResult } from '../../domain/engine';
+import { plannedItems } from '../../domain/items';
 import { yearOf } from '../../domain/month';
 import type { Category } from '../../domain/schema';
 import { Card, Empty, Field } from '../components/ui';
 import { monthShort } from '../format';
-import { currentMonth, GROUP_LABELS } from '../helpers';
+import { currentMonth, GROUP_LABELS, OTHER_ITEMS } from '../helpers';
 import { useData } from '../store';
 
 const plain = new Intl.NumberFormat('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' });
@@ -14,6 +15,8 @@ interface Row {
   label: string;
   kind: 'section' | 'value' | 'total';
   pick?: (result: MonthResult) => number | null;
+  /** The named lines behind a figure, shown when the pointer rests on it. */
+  detail?: (result: MonthResult) => string | undefined;
 }
 
 const GROUPS = ['needs', 'wants', 'extras'] as const;
@@ -54,9 +57,18 @@ export function SheetScreen() {
     );
   }
 
+  const records = new Map(data.months.map((m) => [m.month, m]));
+  const detailOf = (category: Category, r: MonthResult): string | undefined => {
+    const record = records.get(r.month);
+    const amount = r.amounts[category.id] ?? 0;
+    const items = record?.items?.[category.id]
+      ?? (r.status !== 'closed' && record?.amounts[category.id] === undefined ? plannedItems(data, scenarioId, r.month, category.id, amount, OTHER_ITEMS) : []);
+    if (items.length === 0 || items.every((item) => item.name === OTHER_ITEMS)) return undefined;
+    return items.map((item) => `${item.name}: ${plain.format(item.amount)}`).join('\n');
+  };
   const shown = (category: Category) => !category.archived || all.some((r) => Math.abs(r.amounts[category.id] ?? 0) >= 0.005);
   const lines = (categories: Category[]): Row[] =>
-    categories.filter(shown).map((c) => ({ key: c.id, label: c.name, kind: 'value', pick: (r) => r.amounts[c.id] ?? 0 }));
+    categories.filter(shown).map((c) => ({ key: c.id, label: c.name, kind: 'value', pick: (r) => r.amounts[c.id] ?? 0, detail: c.itemised ? (r) => detailOf(c, r) : undefined }));
   const sumOf = (categories: Category[]) => (r: MonthResult) => categories.reduce((total, c) => total + (r.amounts[c.id] ?? 0), 0);
   const expenses = data.categories.filter((c) => c.kind === 'expense');
 
@@ -142,8 +154,9 @@ export function SheetScreen() {
                   : results.map((r) => {
                     const value = row.pick!(r);
                     const zero = value === null || Math.abs(value) < 0.005;
+                    const detail = row.detail?.(r);
                     return (
-                      <td key={r.month} className={`${r.status === 'closed' ? 'real' : ''} ${zero ? 'zero' : value < 0 ? 'negative' : ''}`}>
+                      <td key={r.month} title={detail} className={`${r.status === 'closed' ? 'real' : ''} ${zero ? 'zero' : value < 0 ? 'negative' : ''} ${detail ? 'detailed' : ''}`}>
                         {value === null ? '' : plain.format(zero ? 0 : value)}
                       </td>
                     );

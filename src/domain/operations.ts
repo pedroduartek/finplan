@@ -1,6 +1,6 @@
 import { lastClosedMonth, nextMonthToClose, project } from './engine';
 import type { Month } from './month';
-import type { FinplanData, MonthRecord } from './schema';
+import type { FinplanData, MonthItem, MonthRecord } from './schema';
 
 /** Changes return a new data object; the input is never modified. */
 const copy = (data: FinplanData): FinplanData => structuredClone(data);
@@ -12,9 +12,19 @@ const sortMonths = (data: FinplanData): void => {
 const withoutZeros = (amounts: Record<string, number>): Record<string, number> =>
   Object.fromEntries(Object.entries(amounts).filter(([, amount]) => amount !== 0));
 
+export type MonthItems = Record<string, MonthItem[]>;
+
+/** Keeps the lines of categories that have any; undefined when none is left. */
+const givenItems = (items: MonthItems | undefined): MonthItems | undefined => {
+  const kept = Object.entries(items ?? {}).filter(([, lines]) => lines.length > 0);
+  return kept.length > 0 ? Object.fromEntries(kept.map(([id, lines]) => [id, lines.map((line) => ({ ...line }))])) : undefined;
+};
+
 export interface MonthValues {
   amounts: Record<string, number>;
   balances: Record<string, number>;
+  /** Named lines of a category; they must add up to its amount. */
+  items?: MonthItems;
   note?: string;
 }
 
@@ -27,10 +37,12 @@ export function closeMonth(data: FinplanData, month: Month, values: MonthValues)
   const next = copy(data);
   // The plan of the base scenario as it stands now: later changes to the rules will not rewrite it.
   const budget = project(data, data.scenarios[0]!.id).find((r) => r.month === month)?.budget;
+  const items = givenItems(values.items);
   const record: MonthRecord = {
     month,
     closed: true,
     amounts: withoutZeros(values.amounts),
+    ...(items ? { items } : {}),
     balances: { ...values.balances },
     ...(budget ? { planned: withoutZeros(budget) } : {}),
     ...(values.note ? { note: values.note } : {}),
@@ -49,6 +61,9 @@ export function updateClosedMonth(data: FinplanData, month: Month, values: Month
   if (!record) throw new Error(`${month} is not a closed month`);
   record.amounts = withoutZeros(values.amounts);
   record.balances = { ...values.balances };
+  const items = givenItems(values.items);
+  if (items) record.items = items;
+  else delete record.items;
   if (values.note) record.note = values.note;
   else delete record.note;
   return next;
@@ -68,13 +83,14 @@ export function reopenLastMonth(data: FinplanData): FinplanData {
 }
 
 /** Sets manual amounts for a future month; they replace the rules for the categories given. */
-export function setForecast(data: FinplanData, month: Month, amounts: Record<string, number>, note?: string): FinplanData {
+export function setForecast(data: FinplanData, month: Month, amounts: Record<string, number>, note?: string, items?: MonthItems): FinplanData {
   const last = lastClosedMonth(data);
   if (last !== undefined && month <= last) throw new Error(`${month} is already closed`);
   const next = copy(data);
   next.months = next.months.filter((m) => m.month !== month);
   if (Object.keys(amounts).length > 0 || note) {
-    next.months.push({ month, closed: false, amounts: { ...amounts }, ...(note ? { note } : {}) });
+    const lines = givenItems(items);
+    next.months.push({ month, closed: false, amounts: { ...amounts }, ...(lines ? { items: lines } : {}), ...(note ? { note } : {}) });
     sortMonths(next);
   }
   return next;

@@ -78,7 +78,7 @@ export function exampleData(): FinplanData {
       { id: 'utilities', name: 'Despesas da casa', kind: 'expense', group: 'needs' },
       { id: 'insurance', name: 'Seguros', kind: 'expense', group: 'needs' },
       { id: 'leisure', name: 'Lazer', kind: 'expense', group: 'wants' },
-      { id: 'one-off', name: 'Extras', kind: 'expense', group: 'extras' },
+      { id: 'one-off', name: 'Extras', kind: 'expense', group: 'extras', itemised: true },
       { id: 'funds-contribution', name: 'Fundos', kind: 'investment', assetId: 'funds' },
       { id: 'pension-contribution', name: 'Reforma', kind: 'investment', assetId: 'pension' },
     ],

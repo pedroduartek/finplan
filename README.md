@@ -7,6 +7,7 @@ A local household finance planner that replaces the usual budget spreadsheet. It
 - **Monthly close.** Once a month you type what actually came in, what went out and the balance of each account. Closed months are history: nothing you change later rewrites them.
 - **Assumptions with a start date.** A budget rule says "from this month on, this category is this much, growing this much a year". Changing your mind adds a new rule from a new month, so the past stays as it was.
 - **Events.** One-off or yearly amounts such as a bonus, an insurance bill or a big purchase.
+- **Named lines.** A category of one-off income or spending can be filled as lines with a description and an amount each, with past descriptions suggested, and the sheet shows the lines behind a figure when the pointer rests on it.
 - **Scenarios.** A scenario inherits the base plan and stores only what differs, so you can compare "what if" side by side.
 - **Projection.** Net worth, accounts and investments projected month by month up to a horizon you choose, with a year by year table.
 - **Analysis.** Charts that look for patterns in the closed months: savings rate with its trend, where each month's income went, a heat map of every expense category against its own average, the change against the year before, plan against actual by category, what moved net worth, money put into investments against their balance, and how many months of spending the cash account covers.

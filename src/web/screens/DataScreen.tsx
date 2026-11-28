@@ -1,4 +1,4 @@
-import { mdiArchiveOutline, mdiBackupRestore, mdiDeleteOutline, mdiDownload, mdiFolderSyncOutline, mdiPlus, mdiUpload } from '@mdi/js';
+import { mdiArchiveOutline, mdiFormatListBulleted, mdiBackupRestore, mdiDeleteOutline, mdiDownload, mdiFolderSyncOutline, mdiPlus, mdiUpload } from '@mdi/js';
 import { useEffect, useState } from 'react';
 import { newId } from '../../domain/operations';
 import type { Asset, Category, FinplanData } from '../../domain/schema';
@@ -261,6 +261,12 @@ function CategoriesCard() {
                     )}
                   </td>
                   <td className="actions">
+                    {category.kind !== 'investment' && (
+                      <Button variant="quiet" icon={mdiFormatListBulleted} disabled={saving} title="Com linhas, cada valor do mês é escrito com uma descrição e a categoria soma-os."
+                        onClick={() => change(category.id, (c) => { const { itemised: _itemised, ...rest } = c; return c.itemised ? rest : { ...rest, itemised: true }; }, category.itemised ? 'A categoria volta a ter um só valor por mês.' : 'A categoria passa a ter linhas com descrição.')}>
+                        {category.itemised ? 'Um só valor' : 'Detalhar por linhas'}
+                      </Button>
+                    )}
                     <Button variant="quiet" icon={mdiArchiveOutline} disabled={saving}
                       onClick={() => change(category.id, (c) => { const { archived: _archived, ...rest } = c; return c.archived ? rest : { ...rest, archived: true }; }, category.archived ? 'Categoria reativada.' : 'Categoria arquivada.')}>
                       {category.archived ? 'Reativar' : 'Arquivar'}

@@ -23,6 +23,8 @@ export const categorySchema = z.object({
   /** Only for investments: the asset that receives the contribution. */
   assetId: id.optional(),
   archived: z.boolean().optional(),
+  /** The amount of a month is entered as named lines (one-off income or spending) instead of one figure. */
+  itemised: z.boolean().optional(),
 });
 
 export const assetSchema = z.object({
@@ -31,11 +33,19 @@ export const assetSchema = z.object({
   kind: z.enum(['cash', 'investment']),
 });
 
+/** One named line of a category in a month. */
+export const monthItemSchema = z.object({
+  name: z.string().min(1).max(80),
+  amount: money,
+});
+
 export const monthRecordSchema = z.object({
   month,
   /** Closed: what really happened. Open: a manual forecast that overrides the rules for that month. */
   closed: z.boolean(),
   amounts: z.record(id, money),
+  /** The named lines behind the amount of a category: they add up to it. */
+  items: z.record(id, z.array(monthItemSchema).min(1)).optional(),
   balances: z.record(id, money).optional(),
   /** Closed months: what the plan gave for the month when it was closed, kept to compare with what happened. */
   planned: z.record(id, money).optional(),
@@ -187,6 +197,7 @@ const baseDataSchema = z.object({
 export type Category = z.infer<typeof categorySchema>;
 export type Asset = z.infer<typeof assetSchema>;
 export type MonthRecord = z.infer<typeof monthRecordSchema>;
+export type MonthItem = z.infer<typeof monthItemSchema>;
 export type Rule = z.infer<typeof ruleSchema>;
 export type PlannedEvent = z.infer<typeof eventSchema>;
 export type AssetGrowth = z.infer<typeof assetGrowthSchema>;
@@ -251,6 +262,11 @@ export function integrityIssues(data: FinplanData): Issue[] {
     }
     for (const categoryId of Object.keys(record.amounts)) {
       if (!categories.has(categoryId)) add(['months', index, 'amounts', categoryId], `Unknown category "${categoryId}"`);
+    }
+    for (const [categoryId, items] of Object.entries(record.items ?? {})) {
+      if (!categories.has(categoryId)) add(['months', index, 'items', categoryId], `Unknown category "${categoryId}"`);
+      const sum = items.reduce((total, item) => total + item.amount, 0);
+      if (Math.abs(sum - (record.amounts[categoryId] ?? 0)) >= 0.005) add(['months', index, 'items', categoryId], 'The lines must add up to the amount of the category');
     }
     for (const categoryId of Object.keys(record.planned ?? {})) {
       if (!categories.has(categoryId)) add(['months', index, 'planned', categoryId], `Unknown category "${categoryId}"`);

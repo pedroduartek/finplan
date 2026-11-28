@@ -1,12 +1,13 @@
-import { mdiBackupRestore, mdiCalendarCheckOutline, mdiChevronLeft, mdiChevronRight, mdiContentSaveOutline, mdiLockOpenVariantOutline } from '@mdi/js';
-import { useState } from 'react';
+import { mdiBackupRestore, mdiCalendarCheckOutline, mdiChevronLeft, mdiChevronRight, mdiClose, mdiContentSaveOutline, mdiEyeOffOutline, mdiEyeOutline, mdiLockOpenVariantOutline, mdiPlus } from '@mdi/js';
+import { useRef, useState } from 'react';
 import { lastClosedMonth, nextMonthToClose, type MonthResult } from '../../domain/engine';
+import { eventOnlyCategories, itemNames, plannedItems } from '../../domain/items';
 import { addMonths, isMonth, type Month } from '../../domain/month';
-import { closeMonth, reopenLastMonth, setForecast, updateClosedMonth } from '../../domain/operations';
-import type { Category, MonthRecord } from '../../domain/schema';
+import { closeMonth, reopenLastMonth, setForecast, updateClosedMonth, type MonthItems } from '../../domain/operations';
+import type { Category, MonthItem, MonthRecord } from '../../domain/schema';
 import { Button, Card, ConfirmButton, MonthInput, NumberInput } from '../components/ui';
 import { money, moneyExact, monthLabel, percent, round2, signedMoney } from '../format';
-import { currentMonth, goTo, GROUP_LABELS } from '../helpers';
+import { currentMonth, goTo, GROUP_LABELS, OTHER_ITEMS } from '../helpers';
 import { useData } from '../store';
 
 type Mode = 'closed' | 'closable' | 'forecast';
@@ -74,8 +75,21 @@ interface FormProps {
 
 type Values = Record<string, number | undefined>;
 
+interface Line {
+  key: number;
+  name: string;
+  amount: number | undefined;
+}
+
+/** Lines worth saving: those with an amount, and none at all when no line has a name. */
+const savedItems = (lines: Line[]): MonthItem[] => {
+  const kept = lines.filter((line) => (line.amount ?? 0) !== 0);
+  if (kept.every((line) => line.name.trim() === '')) return [];
+  return kept.map((line) => ({ name: line.name.trim() || OTHER_ITEMS, amount: line.amount! }));
+};
+
 function MonthForm({ month, mode, record, result, previousCash, isLastClosed }: FormProps) {
-  const { data, update, saving } = useData();
+  const { data, update, saving, baseScenarioId } = useData();
   const cash = data.assets.find((a) => a.kind === 'cash');
   // A closed month is compared with the plan kept when it was closed, not with today's rules.
   const plan = mode === 'closed' ? result?.planned : result?.budget;
@@ -86,11 +100,33 @@ function MonthForm({ month, mode, record, result, previousCash, isLastClosed }: 
       const value = result?.amounts[c.id] ?? record?.amounts[c.id] ?? 0;
       return [c.id, value === 0 ? undefined : value];
     })));
+  const nextKey = useRef(0);
+  const [added, setAdded] = useState<number | null>(null);
+  const itemised = data.categories.filter((c) => c.itemised);
+  // What the plan gives each itemised category this month, to tell a forecast from a manual change.
+  const defaultItems = (c: Category): MonthItem[] =>
+    (mode === 'closed' ? [] : plannedItems(data, baseScenarioId, month, c.id, budget(c.id), OTHER_ITEMS));
+  const [lines, setLines] = useState<Record<string, Line[]>>(() =>
+    Object.fromEntries(itemised.map((c) => {
+      const value = result?.amounts[c.id] ?? record?.amounts[c.id] ?? 0;
+      const stored = record?.items?.[c.id]
+        ?? (mode !== 'closed' && record?.amounts[c.id] === undefined ? defaultItems(c) : value !== 0 ? [{ name: '', amount: value }] : []);
+      return [c.id, stored.map((item) => ({ key: nextKey.current++, ...item }))];
+    })));
   const [balances, setBalances] = useState<Values>(() => (mode === 'closed' ? { ...record?.balances } : {}));
   const [note, setNote] = useState(record?.note ?? '');
   const [error, setError] = useState<string | null>(null);
 
-  const amount = (id: string) => amounts[id] ?? 0;
+  const amount = (id: string) =>
+    (lines[id] ? round2(lines[id].reduce((sum, line) => sum + (line.amount ?? 0), 0)) : amounts[id] ?? 0);
+  const setLine = (id: string, key: number, change: Partial<Line>) =>
+    setLines((previous) => ({ ...previous, [id]: previous[id]!.map((line) => (line.key === key ? { ...line, ...change } : line)) }));
+  const addLine = (id: string) => {
+    const key = nextKey.current++;
+    setAdded(key);
+    setLines((previous) => ({ ...previous, [id]: [...previous[id]!, { key, name: '', amount: undefined }] }));
+  };
+  const allItems = (): MonthItems => Object.fromEntries(itemised.map((c) => [c.id, savedItems(lines[c.id]!)]));
   const total = (kind: Category['kind'], group?: Category['group']) =>
     data.categories.filter((c) => c.kind === kind && (group === undefined || c.group === group)).reduce((sum, c) => sum + amount(c.id), 0);
   const income = total('income');
@@ -103,7 +139,13 @@ function MonthForm({ month, mode, record, result, previousCash, isLastClosed }: 
   const savingsRate = income !== 0 ? (remaining + invested) / income : null;
   const plannedExpenses = data.categories.filter((c) => c.kind === 'expense').reduce((sum, c) => sum + budget(c.id), 0);
 
-  const visible = (c: Category) => !c.archived || amount(c.id) !== 0 || Math.abs(budget(c.id)) >= 0.005;
+  // Lines fed only by events (a yearly insurance, holiday pay) stay out of the months where nothing is due.
+  const [idle] = useState(() => {
+    const eventOnly = eventOnlyCategories(data, baseScenarioId);
+    return new Set(data.categories.filter((c) => !c.itemised && !c.archived && eventOnly.has(c.id) && amount(c.id) === 0 && Math.abs(budget(c.id)) < 0.005).map((c) => c.id));
+  });
+  const [showIdle, setShowIdle] = useState(false);
+  const visible = (c: Category) => (!c.archived || amount(c.id) !== 0 || Math.abs(budget(c.id)) >= 0.005) && (showIdle || !idle.has(c.id));
   const allAmounts = () => Object.fromEntries(data.categories.map((c) => [c.id, amount(c.id)]));
   const givenBalances = () => Object.fromEntries(Object.entries(balances).filter((entry): entry is [string, number] => entry[1] !== undefined));
   const cleanNote = note.trim() || undefined;
@@ -119,35 +161,63 @@ function MonthForm({ month, mode, record, result, previousCash, isLastClosed }: 
 
   const close = () => {
     if (!requireCash()) return;
-    void update((current) => closeMonth(current, month, { amounts: allAmounts(), balances: givenBalances(), note: cleanNote }), `${monthLabel(month)} fechado.`);
+    void update((current) => closeMonth(current, month, { amounts: allAmounts(), balances: givenBalances(), items: allItems(), note: cleanNote }), `${monthLabel(month)} fechado.`);
   };
   const correct = () => {
     if (!requireCash()) return;
-    void update((current) => updateClosedMonth(current, month, { amounts: allAmounts(), balances: givenBalances(), note: cleanNote }), 'Correções guardadas.');
+    void update((current) => updateClosedMonth(current, month, { amounts: allAmounts(), balances: givenBalances(), items: allItems(), note: cleanNote }), 'Correções guardadas.');
   };
   const saveForecast = () => {
-    const overrides = Object.fromEntries(
-      data.categories.filter((c) => round2(amount(c.id)) !== round2(budget(c.id))).map((c) => [c.id, amount(c.id)]),
-    );
-    void update((current) => setForecast(current, month, overrides, cleanNote), 'Previsão guardada.');
+    const items = allItems();
+    // Lines that are not the plan's own are kept with their total, even when the total is the same.
+    const renamed = (c: Category) => c.itemised === true && items[c.id]!.length > 0 && JSON.stringify(items[c.id]) !== JSON.stringify(defaultItems(c));
+    const changed = data.categories.filter((c) => round2(amount(c.id)) !== round2(budget(c.id)) || renamed(c));
+    const overrides = Object.fromEntries(changed.map((c) => [c.id, amount(c.id)]));
+    const kept = Object.fromEntries(changed.filter((c) => c.itemised).map((c) => [c.id, items[c.id]!]));
+    void update((current) => setForecast(current, month, overrides, cleanNote, kept), 'Previsão guardada.');
   };
 
   const entry = (category: Category) => {
     const planned = budget(category.id);
     const differs = mode !== 'closed' && round2(amount(category.id)) !== round2(planned);
     const off = mode === 'closed' && plan ? round2(amount(category.id) - planned) : 0;
-    return (
-      <div className="entry" key={category.id}>
-        <div className="entry-name">
-          <span>{category.name}{category.archived && <span className="badge" style={{ marginLeft: 8 }}>Arquivada</span>}</span>
-          {(Math.abs(planned) >= 0.005 || differs) && (
-            <span className="entry-plan">
-              Plano: {moneyExact(planned)}{differs && ' (alterado neste mês)'}
-              {off !== 0 && `, ${signedMoney(off)} face ao plano`}
-            </span>
-          )}
+    const name = (
+      <div className="entry-name">
+        <span>{category.name}{category.archived && <span className="badge" style={{ marginLeft: 8 }}>Arquivada</span>}</span>
+        {(Math.abs(planned) >= 0.005 || differs) && (
+          <span className="entry-plan">
+            Plano: {moneyExact(planned)}{differs && ' (alterado neste mês)'}
+            {off !== 0 && `, ${signedMoney(off)} face ao plano`}
+          </span>
+        )}
+      </div>
+    );
+    const own = lines[category.id];
+    if (!own) {
+      return (
+        <div className="entry" key={category.id}>
+          {name}
+          <NumberInput label={category.name} value={amounts[category.id]} placeholder="0" onChange={(value) => setAmounts((previous) => ({ ...previous, [category.id]: value }))} />
         </div>
-        <NumberInput label={category.name} value={amounts[category.id]} placeholder="0" onChange={(value) => setAmounts((previous) => ({ ...previous, [category.id]: value }))} />
+      );
+    }
+    const listId = `names-${category.id}`;
+    return (
+      <div className="entry-group" key={category.id}>
+        <div className="entry">
+          {name}
+          <span className="entry-total">{moneyExact(amount(category.id))}</span>
+        </div>
+        {own.map((line, index) => (
+          <div className="entry-line" key={line.key}>
+            <input type="text" list={listId} aria-label={`Descrição da linha ${index + 1} de ${category.name}`} placeholder="Descrição" maxLength={80}
+              autoFocus={line.key === added} value={line.name} onChange={(event) => setLine(category.id, line.key, { name: event.target.value })} />
+            <NumberInput label={`Valor da linha ${index + 1} de ${category.name}`} value={line.amount} placeholder="0" onChange={(value) => setLine(category.id, line.key, { amount: value })} />
+            <Button variant="quiet" icon={mdiClose} onClick={() => setLines((previous) => ({ ...previous, [category.id]: previous[category.id]!.filter((l) => l.key !== line.key) }))}>Remover</Button>
+          </div>
+        ))}
+        <datalist id={listId}>{itemNames(data, category.id).map((item) => <option key={item} value={item} />)}</datalist>
+        <div className="entry-add"><Button variant="quiet" icon={mdiPlus} onClick={() => addLine(category.id)}>Adicionar linha</Button></div>
       </div>
     );
   };
@@ -177,6 +247,13 @@ function MonthForm({ month, mode, record, result, previousCash, isLastClosed }: 
         {section(`Despesas: ${GROUP_LABELS.extras}`, of('expense', 'extras'))}
         {section('Despesas: sem grupo', of('expense', undefined))}
         {section('Investimentos', of('investment'))}
+        {idle.size > 0 && (
+          <div className="entry-add">
+            <Button variant="quiet" icon={showIdle ? mdiEyeOffOutline : mdiEyeOutline} onClick={() => setShowIdle(!showIdle)}>
+              {showIdle ? 'Esconder as linhas sem plano neste mês' : 'Mostrar as linhas sem plano neste mês'}
+            </Button>
+          </div>
+        )}
       </Card>
 
       <div className="sticky">

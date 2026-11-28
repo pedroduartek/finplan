@@ -24,6 +24,9 @@ export const KIND_LABELS: Record<Category['kind'], string> = {
   investment: 'Investimento',
 };
 
+/** The name of a line that has no description of its own. */
+export const OTHER_ITEMS = 'Outros';
+
 export const GROUP_LABELS: Record<NonNullable<Category['group']>, string> = {
   needs: 'Necessidades',
   wants: 'Desejos',

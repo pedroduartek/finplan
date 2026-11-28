@@ -167,6 +167,13 @@ tr.section td { background: var(--surface-2); font-size: 0.8rem; font-weight: 65
 .entry:last-child { border-bottom: 0; }
 .entry-name { display: flex; flex-direction: column; }
 .entry-plan { color: var(--muted); font-size: 0.8rem; }
+.entry-group { border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+.entry-group:last-child { border-bottom: 0; }
+.entry-group .entry { border-bottom: 0; }
+.entry-total { font-variant-numeric: tabular-nums; font-weight: 600; padding-right: 9px; }
+.entry-line { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 3px 0 3px 16px; }
+.entry-line input[type="text"] { min-width: 0; width: 100%; }
+.entry-add { padding: 2px 0 2px 8px; }
 .summary-line { display: flex; justify-content: space-between; padding: 5px 0; font-variant-numeric: tabular-nums; }
 .summary-line.strong { font-weight: 650; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 9px; }
 .sticky { position: sticky; top: 16px; }
@@ -216,6 +223,7 @@ tr.section td { background: var(--surface-2); font-size: 0.8rem; font-weight: 65
 .sheet tr.total td { font-weight: 650; border-top: 0; }
 .sheet td.zero { color: var(--muted); opacity: 0.55; }
 .sheet td.negative { color: var(--bad); }
+.sheet td.detailed { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 
 .heat td, .heat th { min-width: 62px; }
 .heat td.average, .heat thead th:last-child { font-weight: 650; border-left: 2px solid var(--border); }
