@@ -233,7 +233,7 @@ function LoanDetail({ loan, baseScenarioId, onEdit, onDelete }: { loan: Loan; ba
           {next && <Stat label={`Prestação de ${monthShort(from)}`} value={moneyExact(next.interest + next.capital)} detail={`Juros ${moneyExact(next.interest)}, capital ${moneyExact(next.capital)}`} />}
           <Stat label="Última prestação" value={base.totals.paidOff ? monthShort(base.totals.paidOff) : 'Sem fim'} detail={base.totals.paidOff ? `Faltam ${duration(monthIndex(base.totals.paidOff) - monthIndex(from) + 1)}` : undefined} />
           <Stat label="Juros por pagar" value={money(base.totals.interest)} detail={`Cenário ${base.scenario.name}, desde ${monthShort(from)}`} />
-          {loan.propertyValue !== undefined && <Stat label="Casa menos dívida" value={money(loan.propertyValue - now.balance)} detail={`Casa a ${money(loan.propertyValue)}`} />}
+          {loan.propertyValue !== undefined && <Stat label="Capital próprio na casa" value={money(loan.propertyValue - now.balance)} detail={`Casa a ${money(loan.propertyValue)}, menos a dívida`} />}
         </div>
         <p className="hint">
           {loan.categoryId ? `A prestação soma-se ao orçamento de ${categoryName(data, loan.categoryId)}.` : 'Sem categoria: a prestação não entra no orçamento.'}

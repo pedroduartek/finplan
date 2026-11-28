@@ -119,7 +119,7 @@ export function Dashboard() {
         </Card>
       )}
 
-      <Card title="Património" hint={`Uma linha por conta e o total a tracejado.${hasHome ? ' A casa aparece pelo seu valor menos a dívida e não entra no total.' : ''} Valores reais até ao último mês fechado; depois, a projeção do cenário base.`}>
+      <Card title="Património" hint={`Uma linha por conta e o total a tracejado.${hasHome ? ' O capital próprio na casa é o valor dela menos a dívida e não entra no total.' : ''} Valores reais até ao último mês fechado; depois, a projeção do cenário base.`}>
         <div className="toolbar" style={{ marginBottom: 8 }}>
           <Field label="Para trás">
             <Segmented label="Anos para trás" value={back} onChange={setBack} options={BACK.map((value) => ({ value, label: years(value) }))} />
@@ -139,7 +139,7 @@ export function Dashboard() {
               <Line key={asset.id} type="linear" dataKey={asset.id} name={asset.name} stroke={chartColor(index)} strokeWidth={2} dot={false} isAnimationActive={false} />
             ))}
             <Line type="linear" dataKey="netWorth" name="Património" stroke="var(--text)" strokeWidth={2} strokeDasharray="6 4" dot={false} isAnimationActive={false} />
-            {hasHome && <Line type="linear" dataKey="home" name="Casa menos dívida" stroke={chartColor(data.assets.length)} strokeWidth={2} dot={false} isAnimationActive={false} />}
+            {hasHome && <Line type="linear" dataKey="home" name="Capital próprio na casa" stroke={chartColor(data.assets.length)} strokeWidth={2} dot={false} isAnimationActive={false} />}
             <ReferenceLine x={todayOnChart} stroke="var(--muted)" strokeDasharray="4 4" label={{ value: 'Hoje', position: 'insideTopRight', fill: 'var(--muted)', fontSize: 12 }} />
           </LineChart>
         </ResponsiveContainer>
