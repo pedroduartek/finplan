@@ -3,6 +3,7 @@ import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveCont
 import { inRealTerms, projectVariant, type Adjustment } from '../../domain/analysis';
 import { lastClosedMonth, nextMonthToClose, summarizeYears, worthWithHome, type MonthResult } from '../../domain/engine';
 import { addMonths, type Month } from '../../domain/month';
+import { InvestedCapital } from '../components/InvestedCapital';
 import { monthTooltip, moneyTick, yearTick, yearTicks } from '../components/charts';
 import { Card, Empty, Field, NumberInput, Segmented } from '../components/ui';
 import { money, monthLabel, percent, signedMoney } from '../format';
@@ -254,6 +255,8 @@ export function Projection() {
           </div>
         </Card>
       )}
+
+      <InvestedCapital />
 
       <Card title="Ano a ano" actions={
         <Field label="Cenário">
