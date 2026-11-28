@@ -1,5 +1,5 @@
 import { addMonths, monthOfYear, monthRange, yearOf, type Month } from './month';
-import { loanSchedule, type DebtResult } from './loans';
+import { loanSchedule, propertyValueAt, type DebtResult } from './loans';
 import type { AssetGrowth, FinplanData, MonthRecord, PlannedEvent, Repayment, Rule, Scenario } from './schema';
 
 export interface MonthResult {
@@ -156,7 +156,7 @@ export function project(data: FinplanData, scenarioId: string): MonthResult[] {
     let property = 0;
     for (const { loan, rows } of loans) {
       if (month < loan.from) continue;
-      property += loan.propertyValue ?? 0;
+      property += propertyValueAt(loan, month) ?? 0;
       const row = rows.get(month);
       if (!row) continue;
       debts[loan.id] = row;

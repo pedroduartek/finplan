@@ -39,6 +39,12 @@ export function loanRateAt(loan: Loan, month: Month): LoanRate {
   return sorted.filter((r) => r.from <= month).at(-1) ?? sorted[0]!;
 }
 
+/** What the home is worth in a month: the latest valuation that has started, or the value given with the loan. */
+export function propertyValueAt(loan: Loan, month: Month): number | undefined {
+  const latest = (loan.propertyValues ?? []).filter((v) => v.from <= month).sort((a, b) => (a.from < b.from ? -1 : 1)).at(-1);
+  return latest?.value ?? loan.propertyValue;
+}
+
 export const repaymentHappensIn = (repayment: Repayment, month: Month): boolean =>
   repayment.recurrence === 'once'
     ? repayment.from === month

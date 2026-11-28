@@ -100,6 +100,8 @@ export const loanSchema = z.object({
   categoryId: id.optional(),
   /** What the home that secures the loan is worth, to show net worth with the home and the debt. */
   propertyValue: money.optional(),
+  /** Later valuations of the home: each one applies from its month on and leaves earlier months alone. */
+  propertyValues: z.array(z.object({ from: month, value: money })).optional(),
 });
 
 /** Capital repaid ahead of schedule: once, or every month. */
@@ -216,6 +218,7 @@ export function integrityIssues(data: FinplanData): Issue[] {
     if (loan.end <= loan.from) add(['loans', index, 'end'], 'The loan must end after it starts');
     if (loan.categoryId && categories.get(loan.categoryId)?.kind !== 'expense') add(['loans', index, 'categoryId'], 'The instalment is paid from an expense category');
     for (const repeated of duplicates(loan.rates.map((r) => r.from))) add(['loans', index, 'rates'], `More than one rate from ${repeated}`);
+    for (const repeated of duplicates((loan.propertyValues ?? []).map((v) => v.from))) add(['loans', index, 'propertyValues'], `More than one home value from ${repeated}`);
   });
 
   const cashId = cashAssets[0]?.id;

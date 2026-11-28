@@ -112,6 +112,17 @@ describe('loans in the projection', () => {
     expect(second.debts.home!.interest).toBeCloseTo(300);
   });
 
+  it('values the home again from a month on and leaves earlier months alone', () => {
+    const loan: Loan = { ...LOAN, propertyValues: [{ from: '2028-03', value: 230000 }, { from: '2027-06', value: 210000 }] };
+    const results = project(household(loan), 'base');
+    const at = (month: string) => results.find((r) => r.month === month)!.property;
+    expect(at('2027-05')).toBe(200000);
+    expect(at('2027-06')).toBe(210000);
+    expect(at('2028-02')).toBe(210000);
+    expect(at('2030-12')).toBe(230000);
+    expect(() => household({ ...LOAN, propertyValues: [{ from: '2027-06', value: 1 }, { from: '2027-06', value: 2 }] })).toThrow(/More than one home value/);
+  });
+
   it('takes an early repayment of a scenario out of the account', () => {
     const data = household();
     const base = project(data, 'base').find((r) => r.month === '2027-01')!;

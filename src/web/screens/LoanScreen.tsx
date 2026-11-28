@@ -2,7 +2,7 @@ import { mdiDeleteOutline, mdiPencilOutline, mdiPlus } from '@mdi/js';
 import { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { effectiveScenario, lastClosedMonth, nextMonthToClose } from '../../domain/engine';
-import { loanRateAt, loanSchedule, loanTotals, type DebtRow } from '../../domain/loans';
+import { loanRateAt, loanSchedule, loanTotals, propertyValueAt, type DebtRow } from '../../domain/loans';
 import { addMonths, isMonth, monthIndex, yearOf, type Month } from '../../domain/month';
 import { newId } from '../../domain/operations';
 import type { FinplanData, Loan, LoanRate, Repayment } from '../../domain/schema';
@@ -60,6 +60,7 @@ export function LoanScreen() {
       rates: existing?.rates ?? [{ from: draft.from, annualRate: draft.annualRate! }],
       ...(draft.categoryId ? { categoryId: draft.categoryId } : {}),
       ...(draft.propertyValue ? { propertyValue: draft.propertyValue } : {}),
+      ...(draft.propertyValue && existing?.propertyValues?.length ? { propertyValues: existing.propertyValues } : {}),
     };
     setError(null);
     void update(
@@ -149,6 +150,7 @@ function LoanDetail({ loan, baseScenarioId, onEdit, onDelete }: { loan: Loan; ba
   const [rateDraft, setRateDraft] = useState<RateDraft | null>(null);
   const [repaymentDraft, setRepaymentDraft] = useState<RepaymentDraft | null>(null);
   const [debtDraft, setDebtDraft] = useState<{ month: string; amount?: number } | null>(null);
+  const [valueDraft, setValueDraft] = useState<{ from: string; value?: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const lastClosed = lastClosedMonth(data);
@@ -162,6 +164,8 @@ function LoanDetail({ loan, baseScenarioId, onEdit, onDelete }: { loan: Loan; ba
   const now = base.rows.filter((row) => lastClosed === undefined || row.month <= lastClosed).at(-1) ?? base.rows[0]!;
   const next = base.rows.find((row) => row.month === from);
   const rates = loan.rates.slice().sort((a, b) => (a.from < b.from ? -1 : 1));
+  const values = (loan.propertyValues ?? []).slice().sort((a, b) => (a.from < b.from ? -1 : 1));
+  const homeNow = propertyValueAt(loan, now.month);
   const closedMonths = data.months.filter((m) => m.closed && m.month >= loan.from).map((m) => m.month);
   const recorded = data.months.filter((m) => m.closed && m.debts?.[loan.id] !== undefined).length;
 
@@ -172,6 +176,14 @@ function LoanDetail({ loan, baseScenarioId, onEdit, onDelete }: { loan: Loan; ba
     setError(null);
     void update((current) => changeLoan(current, loan.id, (item) => ({ ...item, rates: [...item.rates.filter((r) => r.from !== rate.from), rate] })), 'Taxa guardada.')
       .then((saved) => { if (saved) setRateDraft(null); });
+  };
+  const saveValue = () => {
+    if (!valueDraft) return;
+    const { from: since, value } = valueDraft;
+    if (!isMonth(since) || since <= loan.from || value === undefined || value <= 0) return setError(`Indique o valor e um mês depois de ${monthShort(loan.from)}.`);
+    setError(null);
+    void update((current) => changeLoan(current, loan.id, (item) => ({ ...item, propertyValues: [...(item.propertyValues ?? []).filter((v) => v.from !== since), { from: since, value }] })), 'Valor da casa guardado.')
+      .then((saved) => { if (saved) setValueDraft(null); });
   };
   const saveRepayment = () => {
     if (!repaymentDraft) return;
@@ -233,7 +245,7 @@ function LoanDetail({ loan, baseScenarioId, onEdit, onDelete }: { loan: Loan; ba
           {next && <Stat label={`Prestação de ${monthShort(from)}`} value={moneyExact(next.interest + next.capital)} detail={`Juros ${moneyExact(next.interest)}, capital ${moneyExact(next.capital)}`} />}
           <Stat label="Última prestação" value={base.totals.paidOff ? monthShort(base.totals.paidOff) : 'Sem fim'} detail={base.totals.paidOff ? `Faltam ${duration(monthIndex(base.totals.paidOff) - monthIndex(from) + 1)}` : undefined} />
           <Stat label="Juros por pagar" value={money(base.totals.interest)} detail={`Cenário ${base.scenario.name}, desde ${monthShort(from)}`} />
-          {loan.propertyValue !== undefined && <Stat label="Capital próprio na casa" value={money(loan.propertyValue - now.balance)} detail={`Casa a ${money(loan.propertyValue)}, menos a dívida`} />}
+          {homeNow !== undefined && <Stat label="Capital próprio na casa" value={money(homeNow - now.balance)} detail={`Casa a ${money(homeNow)}, menos a dívida`} />}
         </div>
         <p className="hint">
           {loan.categoryId ? `A prestação soma-se ao orçamento de ${categoryName(data, loan.categoryId)}.` : 'Sem categoria: a prestação não entra no orçamento.'}
@@ -259,6 +271,53 @@ function LoanDetail({ loan, baseScenarioId, onEdit, onDelete }: { loan: Loan; ba
             </form>
           ))}
       </Card>
+
+      {loan.propertyValue !== undefined && (
+        <Card
+          title="Valor da casa"
+          hint="Quanto vale a casa a partir de cada mês. Um valor novo conta desse mês em diante: os meses anteriores ficam como estavam e a projeção mantém o último valor."
+          actions={<Button icon={mdiPlus} onClick={() => { setError(null); setValueDraft({ from: currentMonth() }); }}>Novo valor</Button>}
+        >
+          <div className="table-scroll">
+            <table>
+              <thead><tr><th>Desde</th><th className="num">Valor</th><th className="num">Diferença</th><th /></tr></thead>
+              <tbody>
+                <tr>
+                  <td>{monthShort(loan.from)}</td>
+                  <td className="num">{money(loan.propertyValue)}</td>
+                  <td />
+                  <td className="actions"><Button variant="quiet" icon={mdiPencilOutline} onClick={onEdit}>Editar</Button></td>
+                </tr>
+                {values.map((item, index) => (
+                  <tr key={item.from}>
+                    <td>{monthShort(item.from)}</td>
+                    <td className="num">{money(item.value)}</td>
+                    <td className="num">{signedMoney(item.value - (values[index - 1]?.value ?? loan.propertyValue!))}</td>
+                    <td className="actions">
+                      <Button variant="quiet" icon={mdiPencilOutline} onClick={() => { setError(null); setValueDraft({ ...item }); }}>Editar</Button>
+                      <ConfirmButton icon={mdiDeleteOutline} confirmLabel="Apagar valor" disabled={saving}
+                        onConfirm={() => void update((current) => changeLoan(current, loan.id, (changed) => ({ ...changed, propertyValues: (changed.propertyValues ?? []).filter((v) => v.from !== item.from) })), 'Valor da casa apagado.')}>
+                        Apagar
+                      </ConfirmButton>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {valueDraft && (
+            <form ref={reveal} className="form-box" onSubmit={(event) => { event.preventDefault(); saveValue(); }}>
+              <div className="form-row">
+                <Field label="Desde"><MonthInput label="Desde" value={valueDraft.from} max="2080-12" onChange={(month) => setValueDraft({ ...valueDraft, from: month })} /></Field>
+                <Field label="Valor da casa"><NumberInput label="Valor da casa" value={valueDraft.value} onChange={(value) => setValueDraft({ ...valueDraft, value })} /></Field>
+                <Button type="submit" variant="primary" disabled={saving}>Guardar valor</Button>
+                <Button variant="quiet" onClick={() => setValueDraft(null)}>Cancelar</Button>
+              </div>
+              {error && <p className="form-error">{error}</p>}
+            </form>
+          )}
+        </Card>
+      )}
 
       <Card
         title="Taxas de juro"
