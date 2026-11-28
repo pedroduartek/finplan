@@ -1,3 +1,4 @@
+import { priceFactor } from './inflation';
 import { addMonths, monthIndex, type Month } from './month';
 import type { FinplanData, Loan, LoanRate, Repayment } from './schema';
 
@@ -39,11 +40,32 @@ export function loanRateAt(loan: Loan, month: Month): LoanRate {
   return sorted.filter((r) => r.from <= month).at(-1) ?? sorted[0]!;
 }
 
-/** What the home is worth in a month: the latest valuation that has started, or the value given with the loan. */
-export function propertyValueAt(loan: Loan, month: Month): number | undefined {
-  const latest = (loan.propertyValues ?? []).filter((v) => v.from <= month).sort((a, b) => (a.from < b.from ? -1 : 1)).at(-1);
-  return latest?.value ?? loan.propertyValue;
+/**
+ * What the home is worth month by month: the latest valuation that has started, or the value given with the loan.
+ * A valuation can gain the contracted interest of the loan and rise with inflation from its month on.
+ */
+export function homeValuer(data: FinplanData, loan: Loan): (month: Month) => number | undefined {
+  const valuations = (loan.propertyValues ?? []).slice().sort((a, b) => (a.from < b.from ? -1 : 1));
+  let paid: Map<Month, number> | undefined;
+  let total = 0;
+  const interestUntil = (month: Month): number => {
+    if (!paid) {
+      paid = new Map();
+      for (const row of loanSchedule(data, loan, [], true)) paid.set(row.month, (total += row.interest));
+    }
+    return paid.get(month) ?? (month < loan.from ? 0 : total);
+  };
+  return (month) => {
+    const latest = valuations.filter((v) => v.from <= month).at(-1);
+    if (!latest) return loan.propertyValue;
+    let value = latest.value;
+    if (latest.addsInterest) value += interestUntil(month) - interestUntil(latest.from);
+    if (latest.growsWithInflation) value *= priceFactor(data, latest.from, month);
+    return value;
+  };
 }
+
+export const propertyValueAt = (data: FinplanData, loan: Loan, month: Month): number | undefined => homeValuer(data, loan)(month);
 
 export const repaymentHappensIn = (repayment: Repayment, month: Month): boolean =>
   repayment.recurrence === 'once'
@@ -53,9 +75,10 @@ export const repaymentHappensIn = (repayment: Repayment, month: Month): boolean 
 /**
  * The loan month by month, from its start until it is repaid.
  * A debt recorded in a closed month replaces the computed one, and the instalment is worked out again from it.
+ * As contracted, the records are left out: the loan as the rates alone give it.
  */
-export function loanSchedule(data: FinplanData, loan: Loan, repayments: Repayment[]): DebtRow[] {
-  const closed = new Map(data.months.filter((m) => m.closed).map((m) => [m.month, m.debts?.[loan.id]]));
+export function loanSchedule(data: FinplanData, loan: Loan, repayments: Repayment[], asContracted = false): DebtRow[] {
+  const closed = new Map((asContracted ? [] : data.months.filter((m) => m.closed)).map((m) => [m.month, m.debts?.[loan.id]]));
   const own = repayments.filter((r) => r.loanId === loan.id);
   let balance = closed.get(loan.from) ?? loan.amount;
   let end = loan.end;

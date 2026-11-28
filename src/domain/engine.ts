@@ -1,6 +1,9 @@
 import { addMonths, monthOfYear, monthRange, yearOf, type Month } from './month';
-import { loanSchedule, propertyValueAt, type DebtResult } from './loans';
-import type { AssetGrowth, FinplanData, MonthRecord, PlannedEvent, Repayment, Rule, Scenario } from './schema';
+import { inflationOf, priceFactor } from './inflation';
+import { homeValuer, loanRateAt, loanSchedule, type DebtResult } from './loans';
+import type { AssetGrowth, FinplanData, MonthRecord, PlannedEvent, Repayment, Rule, Scenario, Sweep } from './schema';
+
+export { inflationOf };
 
 export interface MonthResult {
   month: Month;
@@ -43,6 +46,7 @@ export interface EffectiveScenario {
   events: PlannedEvent[];
   assetGrowth: AssetGrowth[];
   repayments: Repayment[];
+  sweeps: Sweep[];
 }
 
 export function findScenario(data: FinplanData, scenarioId: string): Scenario {
@@ -55,7 +59,7 @@ export function findScenario(data: FinplanData, scenarioId: string): Scenario {
 export function effectiveScenario(data: FinplanData, scenarioId: string): EffectiveScenario {
   const scenario = findScenario(data, scenarioId);
   const parent = scenario.parentId ? findScenario(data, scenario.parentId) : undefined;
-  if (!parent) return { rules: scenario.rules, events: scenario.events, assetGrowth: scenario.assetGrowth, repayments: scenario.repayments ?? [] };
+  if (!parent) return { rules: scenario.rules, events: scenario.events, assetGrowth: scenario.assetGrowth, repayments: scenario.repayments ?? [], sweeps: scenario.sweeps ?? [] };
 
   const rules = new Map(parent.rules.map((r) => [`${r.categoryId}|${r.from}`, r]));
   for (const rule of scenario.rules) rules.set(`${rule.categoryId}|${rule.from}`, rule);
@@ -67,6 +71,7 @@ export function effectiveScenario(data: FinplanData, scenarioId: string): Effect
     events: [...parent.events.filter((e) => !disabled.has(e.id)), ...scenario.events],
     assetGrowth: [...growth.values()],
     repayments: [...(parent.repayments ?? []), ...(scenario.repayments ?? [])],
+    sweeps: [...(parent.sweeps ?? []), ...(scenario.sweeps ?? [])],
   };
 }
 
@@ -90,17 +95,54 @@ export const nextMonthToClose = (data: FinplanData): Month | undefined => {
 
 const earliest = (months: Month[]): Month | undefined => months.slice().sort()[0];
 
-/** The inflation set for the year of a month: its own value, or the general one. */
-export const inflationOf = (data: FinplanData, month: Month): number =>
-  data.settings.inflationByYear?.[String(yearOf(month))] ?? data.settings.inflation ?? 0;
+/**
+ * Every early repayment of a scenario: the ones written down, and the one each yearly sweep of the account gives.
+ * A sweep is worked out from the cash the plan leaves in its month, so each one takes the earlier ones into account.
+ */
+export function plannedRepayments(data: FinplanData, scenarioId: string): Repayment[] {
+  const { repayments, sweeps } = effectiveScenario(data, scenarioId);
+  const cash = data.assets.find((a) => a.kind === 'cash');
+  if (sweeps.length === 0 || !cash) return repayments;
+
+  const lastClosed = lastClosedMonth(data) ?? '';
+  const due = sweeps.flatMap((sweep) => {
+    const first = sweep.from > lastClosed ? sweep.from : addMonths(lastClosed, 1);
+    const last = sweep.until !== undefined && sweep.until < data.settings.horizon ? sweep.until : data.settings.horizon;
+    return first > last ? [] : monthRange(first, last).filter((month) => monthOfYear(month) === sweep.monthOfYear).map((month) => ({ month, sweep }));
+  }).sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
+
+  let all = repayments;
+  const repaid = new Set<string>();
+  for (const { month, sweep } of due) {
+    const loan = data.loans?.find((item) => item.id === sweep.loanId);
+    if (!loan || repaid.has(loan.id)) continue;
+    const row = projectWith(data, scenarioId, all).find((r) => r.month === month);
+    const owed = row?.debts[loan.id]?.balance ?? 0;
+    if (owed <= 0) {
+      if (month > loan.from) repaid.add(loan.id);
+      continue;
+    }
+    const keep = sweep.keep * (sweep.keepInMoneyOf ? priceFactor(data, sweep.keepInMoneyOf, month) : 1);
+    // The fee leaves the account too, so the account ends the month on the amount to keep.
+    const fee = loanRateAt(loan, month).earlyRepaymentFee ?? 0;
+    const amount = Math.min((row!.balances[cash.id]! - keep) / (1 + fee), owed);
+    if (amount < 0.005) continue;
+    all = [...all, { id: `${sweep.id}-${month}`, loanId: loan.id, amount, recurrence: 'once', from: month, effect: sweep.effect }];
+  }
+  return all;
+}
 
 /**
  * Projects every month from the first record to the horizon.
  * Pure: the same data and scenario always give the same result, and nothing is rounded on the way.
  */
 export function project(data: FinplanData, scenarioId: string): MonthResult[] {
-  const { rules, events, assetGrowth, repayments } = effectiveScenario(data, scenarioId);
-  const loans = (data.loans ?? []).map((loan) => ({ loan, rows: new Map(loanSchedule(data, loan, repayments).map((row) => [row.month, row])) }));
+  return projectWith(data, scenarioId, plannedRepayments(data, scenarioId));
+}
+
+function projectWith(data: FinplanData, scenarioId: string, repayments: Repayment[]): MonthResult[] {
+  const { rules, events, assetGrowth } = effectiveScenario(data, scenarioId);
+  const loans = (data.loans ?? []).map((loan) => ({ loan, home: homeValuer(data, loan), rows: new Map(loanSchedule(data, loan, repayments).map((row) => [row.month, row])) }));
   const records = new Map<Month, MonthRecord>(data.months.map((m) => [m.month, m]));
   const firstRecord = firstRecordedMonth(data);
   const firstPlanned = earliest([...rules.map((r) => r.from), ...events.map((e) => e.from)]);
@@ -154,9 +196,9 @@ export function project(data: FinplanData, scenarioId: string): MonthResult[] {
     const debts: Record<string, DebtResult> = {};
     let debt = 0;
     let property = 0;
-    for (const { loan, rows } of loans) {
+    for (const { loan, home, rows } of loans) {
       if (month < loan.from) continue;
-      property += propertyValueAt(loan, month) ?? 0;
+      property += home(month) ?? 0;
       const row = rows.get(month);
       if (!row) continue;
       debts[loan.id] = row;

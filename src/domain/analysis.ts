@@ -134,7 +134,7 @@ export function projectVariant(data: FinplanData, scenarioId: string, from: Mont
 
   const variantId = `variant-of-${scenarioId}`;
   return project(
-    { ...data, scenarios: [...data.scenarios, { id: variantId, name: variantId, rules, events, assetGrowth, repayments: effective.repayments }] },
+    { ...data, scenarios: [...data.scenarios, { id: variantId, name: variantId, rules, events, assetGrowth, repayments: effective.repayments, sweeps: effective.sweeps }] },
     variantId,
   );
 }

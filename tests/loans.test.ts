@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { project, worthWithHome } from '../src/domain/engine';
+import { plannedRepayments, project, worthWithHome } from '../src/domain/engine';
 import { annuity, loanSchedule, loanTotals } from '../src/domain/loans';
 import { parseData, type FinplanData, type Loan, type Repayment } from '../src/domain/schema';
 
@@ -121,6 +121,37 @@ describe('loans in the projection', () => {
     expect(at('2028-02')).toBe(210000);
     expect(at('2030-12')).toBe(230000);
     expect(() => household({ ...LOAN, propertyValues: [{ from: '2027-06', value: 1 }, { from: '2027-06', value: 2 }] })).toThrow(/More than one home value/);
+  });
+
+  it('lets a valuation gain the contracted interest and rise with inflation', () => {
+    const loan: Loan = { ...LOAN, propertyValues: [{ from: '2027-01', value: 210000, addsInterest: true, growsWithInflation: true }] };
+    const data = household(loan, [{ id: 'p', loanId: 'home', amount: 20000, recurrence: 'once', from: '2027-06', effect: 'term' }]);
+    data.settings.inflation = 0.02;
+    data.settings.inflationByYear = { '2028': 0.03 };
+    const contracted = loanSchedule(data, loan, [], true);
+    const interest = contracted.filter((row) => row.month > '2027-01' && row.month <= '2028-12').reduce((total, row) => total + row.interest, 0);
+    const results = project(data, 'base');
+    expect(results.find((r) => r.month === '2026-12')!.property).toBe(200000);
+    expect(results.find((r) => r.month === '2027-01')!.property).toBe(210000);
+    // The early repayment lowers the interest paid, not the interest the home gains.
+    expect(results.find((r) => r.month === '2028-12')!.property).toBeCloseTo((210000 + interest) * Math.pow(1.02, 11 / 12) * 1.03);
+  });
+
+  it('repays each year the cash above an amount that rises with inflation', () => {
+    const data = household();
+    data.settings.inflation = 0.02;
+    data.scenarios[0]!.sweeps = [{ id: 's', loanId: 'home', monthOfYear: 12, keep: 12000, keepInMoneyOf: '2026-12', from: '2027-01', until: '2028-12', effect: 'payment' }];
+    const planned = plannedRepayments(data, 'base');
+    expect(planned.map((r) => r.from)).toEqual(['2027-12', '2028-12']);
+    const results = project(data, 'base');
+    const first = results.find((r) => r.month === '2027-12')!;
+    const fee = first.debts.home!.fee;
+    expect(first.balances.cash).toBeCloseTo(12000 * 1.02);
+    expect(first.debts.home!.extra).toBeCloseTo(planned[0]!.amount);
+    expect(fee).toBeCloseTo(planned[0]!.amount * 0.005);
+    expect(results.find((r) => r.month === '2028-12')!.balances.cash).toBeCloseTo(12000 * 1.02 * 1.02);
+    expect(results.find((r) => r.month === '2029-12')!.debts.home!.extra).toBe(0);
+    expect(() => household(LOAN, []).scenarios && parseData({ ...data, scenarios: [{ ...data.scenarios[0]!, sweeps: [{ ...data.scenarios[0]!.sweeps![0]!, loanId: 'other' }] }, data.scenarios[1]!] })).toThrow(/Unknown loan/);
   });
 
   it('takes an early repayment of a scenario out of the account', () => {

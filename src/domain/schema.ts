@@ -101,7 +101,14 @@ export const loanSchema = z.object({
   /** What the home that secures the loan is worth, to show net worth with the home and the debt. */
   propertyValue: money.optional(),
   /** Later valuations of the home: each one applies from its month on and leaves earlier months alone. */
-  propertyValues: z.array(z.object({ from: month, value: money })).optional(),
+  propertyValues: z.array(z.object({
+    from: month,
+    value: money,
+    /** From this month on, the value also gains the interest the loan costs as contracted, without early repayments. */
+    addsInterest: z.boolean().optional(),
+    /** From this month on, the value rises with inflation. */
+    growsWithInflation: z.boolean().optional(),
+  })).optional(),
 });
 
 /** Capital repaid ahead of schedule: once, or every month. */
@@ -116,6 +123,20 @@ export const repaymentSchema = z.object({
   effect: z.enum(['payment', 'term']),
 });
 
+/** Once a year, the cash above an amount repays a loan ahead of schedule. */
+export const sweepSchema = z.object({
+  id,
+  loanId: id,
+  monthOfYear: z.number().int().min(1).max(12),
+  /** What stays in the cash account. */
+  keep: money.min(0),
+  /** The month whose money `keep` is in: it rises with inflation from then on. Without it the amount is fixed. */
+  keepInMoneyOf: month.optional(),
+  from: month,
+  until: month.optional(),
+  effect: z.enum(['payment', 'term']),
+});
+
 export const scenarioSchema = z.object({
   id,
   name: z.string().min(1).max(80),
@@ -126,6 +147,7 @@ export const scenarioSchema = z.object({
   assetGrowth: z.array(assetGrowthSchema),
   disabledEventIds: z.array(id).optional(),
   repayments: z.array(repaymentSchema).optional(),
+  sweeps: z.array(sweepSchema).optional(),
 });
 
 /** Something to reach: an amount of net worth or of one asset, or a cash cushion of some months of spending. */
@@ -173,6 +195,7 @@ export type Goal = z.infer<typeof goalSchema>;
 export type Loan = z.infer<typeof loanSchema>;
 export type LoanRate = z.infer<typeof loanRateSchema>;
 export type Repayment = z.infer<typeof repaymentSchema>;
+export type Sweep = z.infer<typeof sweepSchema>;
 export type FinplanData = z.infer<typeof baseDataSchema>;
 
 type Issue = { path: (string | number)[]; message: string };
@@ -284,6 +307,11 @@ export function integrityIssues(data: FinplanData): Issue[] {
       const repaymentPath = [...path, 'repayments', repaymentIndex];
       if (!loans.has(repayment.loanId)) add([...repaymentPath, 'loanId'], `Unknown loan "${repayment.loanId}"`);
       if (repayment.until && repayment.until < repayment.from) add([...repaymentPath, 'until'], 'The end cannot come before the start');
+    });
+    (scenario.sweeps ?? []).forEach((sweep, sweepIndex) => {
+      const sweepPath = [...path, 'sweeps', sweepIndex];
+      if (!loans.has(sweep.loanId)) add([...sweepPath, 'loanId'], `Unknown loan "${sweep.loanId}"`);
+      if (sweep.until && sweep.until < sweep.from) add([...sweepPath, 'until'], 'The end cannot come before the start');
     });
     scenario.assetGrowth.forEach((growth, growthIndex) => {
       if (assets.get(growth.assetId)?.kind !== 'investment') add([...path, 'assetGrowth', growthIndex, 'assetId'], 'Growth applies to investment assets only');
