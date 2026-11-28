@@ -15,14 +15,14 @@ const moneyText = (value: unknown): string => {
 };
 
 /** Tooltip for charts whose x axis is a month. Values are money unless another format is given. */
-export function monthTooltip(showTotal: boolean, valueText: (value: unknown) => string = moneyText) {
+export function monthTooltip(showTotal: boolean, valueText: (value: unknown) => string = moneyText, labelText: (month: Month) => string = monthLabel) {
   return function MonthTooltip(raw: unknown) {
     const { active, label, payload } = raw as TooltipProps;
     if (!active || !payload?.length || typeof label !== 'string') return null;
     const total = payload.reduce((sum, entry) => sum + (typeof entry.value === 'number' ? entry.value : 0), 0);
     return (
       <div className="chart-tooltip">
-        <strong>{monthLabel(label)}</strong>
+        <strong>{labelText(label)}</strong>
         {payload.map((entry) => (
           <div key={String(entry.name)}>
             <span><span className="dot" style={{ background: entry.color }} /> {String(entry.name)}</span>

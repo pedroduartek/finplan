@@ -4,7 +4,7 @@ import { inRealTerms, projectVariant, type Adjustment } from '../../domain/analy
 import { lastClosedMonth, nextMonthToClose, summarizeYears, worthWithHome, type MonthResult } from '../../domain/engine';
 import { paidInAgainstBalance } from '../../domain/insights';
 import { addMonths, yearOf, type Month } from '../../domain/month';
-import { monthTooltip, moneyTick, yearTick, yearTicks } from '../components/charts';
+import { monthTooltip, moneyTick, yearTick } from '../components/charts';
 import { Card, Empty, Field, NumberInput, Segmented } from '../components/ui';
 import { money, monthLabel, percent, signedMoney } from '../format';
 import { chartColor, currentMonth } from '../helpers';
@@ -18,7 +18,7 @@ interface Metric {
   returns: boolean;
   /** The investment it follows, to draw the capital put in next to its balance. */
   investmentId?: string;
-  /** Shown as the total of each calendar year instead of month by month. */
+  /** Shown as the total of each calendar year instead of the value at its last month. */
   yearly?: boolean;
 }
 
@@ -28,8 +28,8 @@ export function Projection() {
     { id: 'netWorth', label: 'Património', pick: worthWithHome, returns: true },
     ...data.assets.map((asset) => ({ id: `asset:${asset.id}`, label: asset.name, pick: (r: MonthResult) => r.balances[asset.id] ?? 0, returns: asset.kind === 'investment', investmentId: asset.kind === 'investment' ? asset.id : undefined })),
     { id: 'income', label: 'Rendimento anual', pick: (r) => r.income, returns: false, yearly: true },
-    { id: 'expenses', label: 'Despesas do mês', pick: (r) => r.expenses, returns: false },
-    { id: 'remaining', label: 'Sobra do mês', pick: (r) => r.remaining, returns: false },
+    { id: 'expenses', label: 'Despesas anuais', pick: (r) => r.expenses, returns: false, yearly: true },
+    { id: 'remaining', label: 'Sobra anual', pick: (r) => r.remaining, returns: false, yearly: true },
     ...((data.loans ?? []).length > 0 ? [{ id: 'debt', label: 'Dívida', pick: (r: MonthResult) => r.debt, returns: false }] : []),
   ];
   const [metricId, setMetricId] = useState('netWorth');
@@ -94,7 +94,10 @@ export function Projection() {
     return new Map(results.filter((r) => totals.get(yearOf(r.month))!.months === 12).map((r) => [r.month, totals.get(yearOf(r.month))!.sum]));
   };
   const values = new Map(scenarios.map((s) => [s.scenario.id, valuesOf(s.results)]));
-  const chart = months.map((month) => {
+  // One point per year, at its last month: the balance at that moment, or the total of the year.
+  const yearEnds = months.filter((month, index) => index === months.length - 1 || yearOf(months[index + 1]!) !== yearOf(month));
+  const tickStep = Math.max(1, Math.ceil(yearEnds.length / 10));
+  const chart = yearEnds.map((month) => {
     const point: Record<string, number | string | [number, number]> = { month };
     const band = rangeAt(month);
     if (band) point.range = band;
@@ -108,7 +111,7 @@ export function Projection() {
   });
 
   const reference: Month = lastClosed ?? months[0]!;
-  const todayOnChart = months.includes(today) ? today : reference;
+  const todayOnChart = yearEnds.find((month) => yearOf(month) === yearOf(months.includes(today) ? today : reference));
   const marks = [0, 5, 10, 15, 20, 25, 30]
     .map((years) => ({ years, month: addMonths(reference, years * 12) }))
     .filter((mark) => months.includes(mark.month));
@@ -145,6 +148,7 @@ export function Projection() {
   const termsHint = real
     ? `Valores futuros em euros de ${monthLabel(lastClosed ?? today)}, com inflação de ${percent(inflation, 2)} por ano${ownYears.map((year) => `, ${percent(byYear[year]!, 2)} em ${year}`).join('')}.`
     : 'Valores nominais, sem descontar a inflação.';
+  const pointHint = metric.yearly ? '' : ' Cada ponto é o valor no fim do ano.';
   const yearlyHint = ' Cada ano mostra o seu total, de Janeiro a Dezembro: os meses fechados mais a previsão dos restantes. Um ano sem os doze meses fica de fora.';
   const investedHint = ' A tracejado, o capital investido: o primeiro saldo registado mais tudo o que lá foi posto desde então.';
 
@@ -169,7 +173,7 @@ export function Projection() {
       </header>
       {inflation === undefined && <p className="hint" style={{ marginTop: -12, marginBottom: 16 }}>Para ver em euros de hoje, defina a inflação no ecrã Dados.</p>}
 
-      <Card title={metric.label} hint={termsHint + (metric.investmentId ? investedHint : '') + (metric.yearly ? yearlyHint : '')} actions={scenarios.length > 1 &&
+      <Card title={metric.label} hint={termsHint + pointHint + (metric.investmentId ? investedHint : '') + (metric.yearly ? yearlyHint : '')} actions={scenarios.length > 1 &&
         <div className="chips">
           {scenarios.map((s) => {
             const on = !hidden.includes(s.scenario.id);
@@ -186,18 +190,18 @@ export function Projection() {
           <ResponsiveContainer width="100%" height={360}>
             <ComposedChart data={chart} margin={{ top: 16, right: 16, bottom: 0, left: 8 }}>
               <CartesianGrid vertical={false} />
-              <XAxis dataKey="month" ticks={yearTicks(months)} tickFormatter={yearTick} tickLine={false} />
+              <XAxis dataKey="month" ticks={yearEnds.filter((_, index) => index % tickStep === 0)} tickFormatter={yearTick} tickLine={false} />
               <YAxis tickFormatter={moneyTick} tickLine={false} axisLine={false} width={64} />
-              <Tooltip content={monthTooltip(false)} />
+              <Tooltip content={monthTooltip(false, undefined, metric.yearly ? yearTick : monthLabel)} />
               {ranged && <Area type="monotone" dataKey="range" name={rangeName} stroke="none" fill={ranged.color} fillOpacity={0.18} isAnimationActive={false} activeDot={false} />}
               {shown.map((s) => (
-                <Line key={s.scenario.id} type={metric.yearly ? 'stepAfter' : 'monotone'} dataKey={s.scenario.id} name={s.scenario.name} stroke={s.color} strokeWidth={2} dot={false} isAnimationActive={false} />
+                <Line key={s.scenario.id} type={metric.yearly ? 'linear' : 'monotone'} dataKey={s.scenario.id} name={s.scenario.name} stroke={s.color} strokeWidth={2} dot={false} isAnimationActive={false} />
               ))}
               {investmentId && shown.map((s) => (
                 <Line key={paidInKey(s.scenario.id)} type="linear" dataKey={paidInKey(s.scenario.id)} name={scenarios.length > 1 ? `Capital investido em ${s.scenario.name}` : 'Capital investido'}
                   stroke={s.color} strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
               ))}
-              <ReferenceLine x={todayOnChart} stroke="var(--muted)" strokeDasharray="4 4" label={{ value: 'Hoje', position: 'insideTopRight', fill: 'var(--muted)', fontSize: 12 }} />
+              {todayOnChart && <ReferenceLine x={todayOnChart} stroke="var(--muted)" strokeDasharray="4 4" label={{ value: 'Hoje', position: 'insideTopRight', fill: 'var(--muted)', fontSize: 12 }} />}
             </ComposedChart>
           </ResponsiveContainer>
         )}
