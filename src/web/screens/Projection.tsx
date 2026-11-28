@@ -30,10 +30,7 @@ export function Projection() {
     { id: 'income', label: 'Rendimento anual', pick: (r) => r.income, returns: false, yearly: true },
     { id: 'expenses', label: 'Despesas do mês', pick: (r) => r.expenses, returns: false },
     { id: 'remaining', label: 'Sobra do mês', pick: (r) => r.remaining, returns: false },
-    ...((data.loans ?? []).length > 0 ? [
-      { id: 'debt', label: 'Dívida', pick: (r: MonthResult) => r.debt, returns: false },
-      { id: 'financial', label: 'Património financeiro', pick: (r: MonthResult) => r.netWorth, returns: true },
-    ] : []),
+    ...((data.loans ?? []).length > 0 ? [{ id: 'debt', label: 'Dívida', pick: (r: MonthResult) => r.debt, returns: false }] : []),
   ];
   const [metricId, setMetricId] = useState('netWorth');
   const [hidden, setHidden] = useState<string[]>([]);
