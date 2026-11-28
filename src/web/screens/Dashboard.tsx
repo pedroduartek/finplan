@@ -51,7 +51,7 @@ export function Dashboard() {
   const until = ahead === 'all' ? '9999-12' : addMonths(todayOnChart, 12 * Number(ahead));
   const worth = results.filter((r) => r.month >= from && r.month <= until).map((r) => ({
     month: r.month, ...r.balances, netWorth: r.netWorth,
-    ...(r.property > 0 || r.debt > 0 ? { home: r.property - r.debt, withHome: worthWithHome(r) } : {}),
+    ...(r.property > 0 || r.debt > 0 ? { home: r.property - r.debt } : {}),
   }));
   const hasHome = worth.some((w) => 'home' in w);
   const flows = recent.map((r) => ({ month: r.month, Rendimento: r.income, Despesas: r.expenses, Investido: r.invested }));
@@ -119,7 +119,7 @@ export function Dashboard() {
         </Card>
       )}
 
-      <Card title="Património" hint={`Uma linha por conta e o total a tracejado.${hasHome ? ' A casa entra pelo seu valor menos a dívida, e o segundo tracejado soma-a ao património.' : ''} Valores reais até ao último mês fechado; depois, a projeção do cenário base.`}>
+      <Card title="Património" hint={`Uma linha por conta e o total a tracejado.${hasHome ? ' A casa aparece pelo seu valor menos a dívida e não entra no total.' : ''} Valores reais até ao último mês fechado; depois, a projeção do cenário base.`}>
         <div className="toolbar" style={{ marginBottom: 8 }}>
           <Field label="Para trás">
             <Segmented label="Anos para trás" value={back} onChange={setBack} options={BACK.map((value) => ({ value, label: years(value) }))} />
@@ -140,7 +140,6 @@ export function Dashboard() {
             ))}
             <Line type="linear" dataKey="netWorth" name="Património" stroke="var(--text)" strokeWidth={2} strokeDasharray="6 4" dot={false} isAnimationActive={false} />
             {hasHome && <Line type="linear" dataKey="home" name="Casa menos dívida" stroke={chartColor(data.assets.length)} strokeWidth={2} dot={false} isAnimationActive={false} />}
-            {hasHome && <Line type="linear" dataKey="withHome" name="Com casa e dívida" stroke="var(--muted)" strokeWidth={2} strokeDasharray="2 4" dot={false} isAnimationActive={false} />}
             <ReferenceLine x={todayOnChart} stroke="var(--muted)" strokeDasharray="4 4" label={{ value: 'Hoje', position: 'insideTopRight', fill: 'var(--muted)', fontSize: 12 }} />
           </LineChart>
         </ResponsiveContainer>
