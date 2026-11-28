@@ -124,10 +124,10 @@ export function Dashboard() {
 
       <Card title="Património" hint={`Uma linha por conta e o total a tracejado.${hasHome ? ' O capital próprio na casa é o valor dela menos a dívida, e entra no total.' : ''} Valores reais até ao último mês fechado; depois, a projeção do cenário ${scenario.name}.`}>
         <div className="toolbar" style={{ marginBottom: 8 }}>
-          <Field label="Para trás">
+          <Field label="Para trás" group>
             <Segmented label="Anos para trás" value={back} onChange={setBack} options={BACK.map((value) => ({ value, label: years(value) }))} />
           </Field>
-          <Field label="Para a frente">
+          <Field label="Para a frente" group>
             <Segmented label="Anos para a frente" value={ahead} onChange={setAhead} options={AHEAD.map((value) => ({ value, label: years(value) }))} />
           </Field>
           {data.scenarios.length > 1 && (

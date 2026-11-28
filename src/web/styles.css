@@ -74,7 +74,11 @@ a { color: var(--accent); }
 .content { padding: 24px 32px 60px; max-width: 1280px; width: 100%; }
 .page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
 .page-header p { color: var(--muted); margin-top: 2px; }
+.page-header > div:first-child { flex: 1 1 320px; min-width: 0; }
 .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chart-empty { height: 360px; display: flex; align-items: center; justify-content: center; }
+table.even { table-layout: fixed; min-width: 640px; }
+table.even th:first-child { width: 150px; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px 20px; margin-bottom: 18px; }
 .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
@@ -143,6 +147,7 @@ tr.total td { font-weight: 650; border-top: 2px solid var(--border); }
 .notice.warn { background: var(--warn-soft); color: var(--text); align-items: center; }
 .month-input { display: inline-flex; gap: 6px; }
 .segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.field > .segmented { align-self: flex-start; }
 .segmented button { border: 0; background: var(--surface); color: var(--text); font: inherit; padding: 6px 12px; cursor: pointer; }
 .segmented button + button { border-left: 1px solid var(--border); }
 .segmented button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }

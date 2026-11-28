@@ -199,7 +199,9 @@ export function Stat({ label, value, detail, tone }: { label: string; value: str
   );
 }
 
-export function Field({ label, children }: { label: string; children: ReactNode }) {
+/** `group` is for a set of buttons: inside a label, a click on the text would press the first one. */
+export function Field({ label, children, group }: { label: string; children: ReactNode; group?: boolean }) {
+  if (group) return <div className="field"><span className="field-label">{label}</span>{children}</div>;
   return (
     <label className="field">
       <span className="field-label">{label}</span>

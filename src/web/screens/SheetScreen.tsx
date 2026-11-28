@@ -35,7 +35,14 @@ export function SheetScreen() {
 
   // Opens on the current month instead of the first one on record.
   useEffect(() => {
-    if (scroller.current && todayCell.current) scroller.current.scrollLeft = todayCell.current.offsetLeft - 480;
+    const cell = todayCell.current;
+    if (!scroller.current || !cell) return;
+    // One month of context, starting on a column edge: the label column covers what is left of it.
+    const previous = cell.previousElementSibling as HTMLElement | null;
+    const label = cell.parentElement?.firstElementChild as HTMLElement | null;
+    const start = previous && previous !== label ? previous : cell;
+    const edge = label?.getBoundingClientRect().right ?? scroller.current.getBoundingClientRect().left;
+    scroller.current.scrollLeft += start.getBoundingClientRect().left - edge;
   }, []);
 
   if (all.length === 0) {

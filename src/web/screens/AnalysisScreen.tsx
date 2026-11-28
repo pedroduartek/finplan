@@ -139,7 +139,7 @@ export function AnalysisScreen() {
           <h1>Análise</h1>
           <p>Padrões nos meses fechados, de {monthLabel(from)} a {monthLabel(to)}.</p>
         </div>
-        <Field label="Período">
+        <Field label="Período" group>
           <Segmented label="Período" value={period} onChange={setPeriod}
             options={PERIODS.map((value) => ({ value, label: periodLabel(value), disabled: value !== 'all' && value !== '12' && closed.length <= Number(value) - 12 }))} />
         </Field>

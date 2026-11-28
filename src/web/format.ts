@@ -2,7 +2,7 @@ import { monthOfYear, yearOf, type Month } from '../domain/month';
 
 const whole = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' });
 const cents = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' });
-const compact = new Intl.NumberFormat('pt-PT', { notation: 'compact', maximumFractionDigits: 0 });
+const compact = new Intl.NumberFormat('pt-PT', { notation: 'compact', maximumSignificantDigits: 3 });
 
 export const MONTH_NAMES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 

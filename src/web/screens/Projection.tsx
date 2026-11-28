@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Area, CartesianGrid, ComposedChart, Legend, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { inRealTerms, projectVariant, type Adjustment } from '../../domain/analysis';
 import { lastClosedMonth, nextMonthToClose, summarizeYears, worthWithHome, type MonthResult } from '../../domain/engine';
 import { addMonths, type Month } from '../../domain/month';
@@ -120,19 +120,19 @@ export function Projection() {
   ];
   const futureMarks = marks.filter((mark) => mark.years > 0);
   const netWorth = worthWithHome;
+  const termsHint = real
+    ? `Valores futuros em euros de ${monthLabel(lastClosed ?? today)}, com inflação de ${percent(inflation, 2)} por ano${ownYears.map((year) => `, ${percent(byYear[year]!, 2)} em ${year}`).join('')}.`
+    : 'Valores nominais, sem descontar a inflação.';
 
   return (
     <>
       <header className="page-header">
         <div>
           <h1>Projeção</h1>
-          <p>
-            Até {monthLabel(data.settings.horizon)}. Os meses fechados são iguais em todos os cenários.
-            {real && ` Valores futuros em euros de ${monthLabel(lastClosed ?? today)}, com inflação de ${percent(inflation, 2)} por ano${ownYears.map((year) => `, ${percent(byYear[year]!, 2)} em ${year}`).join('')}.`}
-          </p>
+          <p>Até {monthLabel(data.settings.horizon)}. Os meses fechados são iguais em todos os cenários.</p>
         </div>
         <div className="toolbar">
-          <Field label="Valores">
+          <Field label="Valores" group>
             <Segmented label="Valores" value={real ? 'real' : 'nominal'} onChange={setTerms}
               options={[{ value: 'nominal', label: 'Nominais' }, { value: 'real', label: 'Euros de hoje', disabled: inflation === undefined }]} />
           </Field>
@@ -145,7 +145,7 @@ export function Projection() {
       </header>
       {inflation === undefined && <p className="hint" style={{ marginTop: -12, marginBottom: 16 }}>Para ver em euros de hoje, defina a inflação no ecrã Dados.</p>}
 
-      <Card title={metric.label} actions={
+      <Card title={metric.label} hint={termsHint} actions={scenarios.length > 1 &&
         <div className="chips">
           {scenarios.map((s) => {
             const on = !hidden.includes(s.scenario.id);
@@ -158,14 +158,13 @@ export function Projection() {
           })}
         </div>
       }>
-        {shown.length === 0 ? <Empty>Escolha pelo menos um cenário.</Empty> : (
+        {shown.length === 0 ? <div className="chart-empty"><Empty>Escolha pelo menos um cenário.</Empty></div> : (
           <ResponsiveContainer width="100%" height={360}>
             <ComposedChart data={chart} margin={{ top: 16, right: 16, bottom: 0, left: 8 }}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="month" ticks={yearTicks(months)} tickFormatter={yearTick} tickLine={false} />
               <YAxis tickFormatter={moneyTick} tickLine={false} axisLine={false} width={64} />
               <Tooltip content={monthTooltip(false)} />
-              {(shown.length > 1 || ranged) && <Legend itemSorter={null} />}
               {ranged && <Area type="monotone" dataKey="range" name={rangeName} stroke="none" fill={ranged.color} fillOpacity={0.18} isAnimationActive={false} activeDot={false} />}
               {shown.map((s) => (
                 <Line key={s.scenario.id} type="monotone" dataKey={s.scenario.id} name={s.scenario.name} stroke={s.color} strokeWidth={2} dot={false} isAnimationActive={false} />
@@ -176,7 +175,7 @@ export function Projection() {
         )}
         {metric.returns && (
           <div className="form-row" style={{ marginTop: 12 }}>
-            <Field label="Intervalo do rendimento dos investimentos">
+            <Field label="Intervalo do rendimento dos investimentos" group>
               <Segmented label="Intervalo do rendimento" value={range} onChange={setRange} options={[{ value: 'off', label: 'Esconder' }, { value: 'on', label: 'Mostrar' }]} />
             </Field>
             {range === 'on' && (
@@ -190,7 +189,7 @@ export function Projection() {
 
       <Card title="Marcos" hint={`${metric.label} em cada cenário, a contar de ${monthLabel(reference)}.`}>
         <div className="table-scroll">
-          <table>
+          <table className="even">
             <thead>
               <tr>
                 <th>Cenário</th>
