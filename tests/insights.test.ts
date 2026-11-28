@@ -115,6 +115,15 @@ describe('money put in against balance', () => {
     expect(points[0]).toEqual({ month: '2025-10', balance: 1000, paidIn: 1000, gain: 0 });
     expect(points.at(-1)).toEqual({ month: LAST, balance: 2430, paidIn: 2300, gain: 130 });
   });
+
+  it('goes on into the forecast when asked to', () => {
+    const points = paidInAgainstBalance(data, results, ['funds'], true);
+    const forecast = results.filter((r) => r.status === 'forecast');
+    const category = data.categories.find((c) => c.assetId === 'funds')!.id;
+    expect(points).toHaveLength(results.length);
+    expect(points.at(-1)!.paidIn).toBeCloseTo(2300 + forecast.reduce((total, r) => total + (r.amounts[category] ?? 0), 0));
+    expect(points.at(-1)!.gain).toBeCloseTo(results.at(-1)!.balances.funds! - points.at(-1)!.paidIn);
+  });
 });
 
 describe('against the year before', () => {

@@ -155,11 +155,14 @@ export interface PaidInPoint {
   gain: number;
 }
 
-/** How much of the balance of some investments is money put in and how much is return. */
-export function paidInAgainstBalance(data: FinplanData, results: MonthResult[], assetIds: string[]): PaidInPoint[] {
+/**
+ * How much of the balance of some investments is money put in and how much is return.
+ * Closed months only, unless the forecast is asked for too.
+ */
+export function paidInAgainstBalance(data: FinplanData, results: MonthResult[], assetIds: string[], withForecast = false): PaidInPoint[] {
   const categories = data.categories.filter((c) => c.kind === 'investment' && c.assetId !== undefined && assetIds.includes(c.assetId));
   let paidIn = 0;
-  return closedOf(results).map((result, index) => {
+  return (withForecast ? results : closedOf(results)).map((result, index) => {
     const balance = sum(assetIds, (id) => result.balances[id] ?? 0);
     paidIn = index === 0 ? balance : paidIn + sum(categories, (c) => result.amounts[c.id] ?? 0);
     return { month: result.month, balance, paidIn, gain: balance - paidIn };
