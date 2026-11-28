@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { mdiCalendarCheckOutline } from '@mdi/js';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { goalStatus, monthsWaiting } from '../../domain/analysis';
@@ -16,7 +17,9 @@ const years = (value: string): string => (value === 'all' ? 'Tudo' : value === '
 
 export function Dashboard() {
   const { data, projection, baseScenarioId } = useData();
-  const results = projection(baseScenarioId);
+  const [chosen, setChosen] = useState(baseScenarioId);
+  const scenario = data.scenarios.find((s) => s.id === chosen) ?? data.scenarios[0]!;
+  const results = projection(scenario.id);
   const lastMonth = lastClosedMonth(data);
   const next = nextMonthToClose(data);
   const [back, setBack] = useRemembered('finplan.worth.back', BACK, '1');
@@ -119,7 +122,7 @@ export function Dashboard() {
         </Card>
       )}
 
-      <Card title="Património" hint={`Uma linha por conta e o total a tracejado.${hasHome ? ' O capital próprio na casa é o valor dela menos a dívida, e entra no total.' : ''} Valores reais até ao último mês fechado; depois, a projeção do cenário base.`}>
+      <Card title="Património" hint={`Uma linha por conta e o total a tracejado.${hasHome ? ' O capital próprio na casa é o valor dela menos a dívida, e entra no total.' : ''} Valores reais até ao último mês fechado; depois, a projeção do cenário ${scenario.name}.`}>
         <div className="toolbar" style={{ marginBottom: 8 }}>
           <Field label="Para trás">
             <Segmented label="Anos para trás" value={back} onChange={setBack} options={BACK.map((value) => ({ value, label: years(value) }))} />
@@ -127,6 +130,13 @@ export function Dashboard() {
           <Field label="Para a frente">
             <Segmented label="Anos para a frente" value={ahead} onChange={setAhead} options={AHEAD.map((value) => ({ value, label: years(value) }))} />
           </Field>
+          {data.scenarios.length > 1 && (
+            <Field label="Cenário">
+              <select value={scenario.id} onChange={(event) => setChosen(event.target.value)}>
+                {data.scenarios.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </Field>
+          )}
         </div>
         <ResponsiveContainer width="100%" height={320}>
           <LineChart data={worth} margin={{ top: 16, right: 16, bottom: 0, left: 8 }}>
