@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { exampleData } from '../src/domain/example';
-import { addItem, eventOnlyCategories, itemNames, plannedItems } from '../src/domain/items';
+import { addItem, eventOnlyCategories, itemNames, monthLines, plannedItems } from '../src/domain/items';
 import { closeMonth, setForecast, updateClosedMonth } from '../src/domain/operations';
 import { InvalidDataError, parseData, type FinplanData } from '../src/domain/schema';
 
@@ -94,6 +94,19 @@ describe('addItem', () => {
     const start = parseData(setForecast(withEvent(), '2027-05', { 'one-off': 100 }));
     const data = add(start, '2027-05');
     expect(record(data, '2027-05').items).toEqual({ 'one-off': [{ name: 'Outros', amount: 55 }, jantar] });
+  });
+
+  it('takes the amount from the last rest line first and only then from earlier ones', () => {
+    const start = parseData(setForecast(withEvent(), '2027-05', { 'one-off': 120 }, undefined, { 'one-off': [{ name: 'Outros', amount: 100 }, { name: 'Outros', amount: 20 }] }));
+    const data = add(start, '2027-05');
+    expect(record(data, '2027-05').items).toEqual({ 'one-off': [{ name: 'Outros', amount: 75 }, jantar] });
+    expect(record(data, '2027-05').amounts['one-off']).toBe(120);
+  });
+
+  it('starts with no lines when the stored amount is zero', () => {
+    const start = parseData(setForecast(withEvent(), '2027-05', { 'one-off': 0 }));
+    expect(monthLines(start, 'base', '2027-05', 'one-off', 3250, 'Outros')).toEqual([]);
+    expect(record(add(start, '2027-05'), '2027-05').items).toEqual({ 'one-off': [jantar] });
   });
 
   it('keeps the other categories, their lines and the note of the month', () => {

@@ -38,7 +38,7 @@ export function QuickAddScreen() {
   const listId = `quick-names-${categoryId}`;
 
   const save = async () => {
-    if (!amount) return;
+    if (amount === undefined || amount <= 0) return;
     const item = { name: name.trim() || NO_DESCRIPTION, amount };
     const saved = await update((current) => addItem(current, baseScenarioId, month, categoryId, item, OTHER_ITEMS, budget), 'Despesa adicionada');
     if (saved) {
@@ -66,7 +66,7 @@ export function QuickAddScreen() {
             <NumberInput key={round} label="Valor" value={amount} onChange={setAmount} />
           </Field>
           <div>
-            <Button type="submit" variant="primary" icon={mdiContentSaveOutline} disabled={saving || !amount}>Guardar</Button>
+            <Button type="submit" variant="primary" icon={mdiContentSaveOutline} disabled={saving || amount === undefined || amount <= 0}>Guardar</Button>
           </div>
         </form>
       </Card>
@@ -74,7 +74,7 @@ export function QuickAddScreen() {
         {lines.length === 0 ? <Empty>Ainda sem despesas este mês.</Empty> : lines.map((line, index) => (
           <div key={`${index}-${line.name}`} className="summary-line"><span>{line.name}</span><span>{moneyExact(line.amount)}</span></div>
         ))}
-        <div className="summary-line strong"><span>Total</span><span>{money(total)} de {money(budget)} planeados</span></div>
+        <div className="summary-line strong"><span>Total</span><span>{Math.abs(budget) < 0.005 ? money(total) : `${money(total)} de ${money(budget)} planeados`}</span></div>
       </Card>
     </>
   );

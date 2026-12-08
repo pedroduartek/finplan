@@ -37,22 +37,28 @@ export function monthLines(data: FinplanData, scenarioId: string, month: Month, 
   const record = data.months.find((m) => m.month === month);
   const stored = record?.amounts[categoryId];
   return record?.items?.[categoryId]
-    ?? (stored !== undefined ? [{ name: restName, amount: stored }] : plannedItems(data, scenarioId, month, categoryId, budget, restName));
+    ?? (stored === 0 ? [] : stored !== undefined ? [{ name: restName, amount: stored }] : plannedItems(data, scenarioId, month, categoryId, budget, restName));
 }
 
 const cents = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100;
 
 /**
  * Adds a spending line to a category of an open month. The lines start from what the month
- * holds (or the plan), the new amount comes out of the `restName` line, and the rest of the month stays as it was.
+ * holds (or the plan), the new amount comes out of the last `restName` line (then earlier ones, never below 0),
+ * and the rest of the month stays as it was.
  */
 export function addItem(data: FinplanData, scenarioId: string, month: Month, categoryId: string, item: MonthItem, restName: string, budget: number): FinplanData {
   const record = data.months.find((m) => m.month === month);
-  const lines = monthLines(data, scenarioId, month, categoryId, budget, restName).flatMap((line) => {
-    if (line.name !== restName) return [{ ...line }];
-    const left = cents(Math.max(0, line.amount - item.amount));
-    return left > 0 ? [{ name: line.name, amount: left }] : [];
-  });
+  const start = monthLines(data, scenarioId, month, categoryId, budget, restName).map((line) => ({ ...line }));
+  let toTake = item.amount;
+  for (let i = start.length - 1; i >= 0 && toTake > 0; i--) {
+    const line = start[i]!;
+    if (line.name !== restName || line.amount <= 0) continue;
+    const taken = Math.min(line.amount, toTake);
+    line.amount = cents(line.amount - taken);
+    toTake = cents(toTake - taken);
+  }
+  const lines = start.filter((line) => line.name !== restName || line.amount !== 0);
   lines.push({ ...item });
   const total = cents(lines.reduce((sum, line) => sum + line.amount, 0));
   const amounts = { ...record?.amounts, [categoryId]: total };
