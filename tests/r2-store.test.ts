@@ -49,13 +49,26 @@ describe('R2Store', () => {
     const error = await store().save(exampleData(), 1).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ConflictError);
     expect((error as ConflictError).currentRevision).toBe(7);
+    expect(JSON.parse(bucket.objects.get('finplan.json')!.text).revision).toBe(7);
+    expect(backupKeys()).toEqual([]);
+  });
+
+  it('turns a race on the first save into a conflict and keeps the other writer', async () => {
+    bucket.beforePut = (key) => {
+      if (key !== 'finplan.json') return;
+      bucket.beforePut = null;
+      void bucket.put('finplan.json', JSON.stringify({ ...exampleData(), revision: 4 }));
+    };
+    const error = await store().save(exampleData(), null).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConflictError);
+    expect((error as ConflictError).currentRevision).toBe(4);
+    expect(JSON.parse(bucket.objects.get('finplan.json')!.text).revision).toBe(4);
   });
 
   it('puts the replaced version in backups with a UTC stamp and the current revision', async () => {
     await store().save(exampleData(), null);
-    tick();
     await store().save(exampleData(), 1);
-    expect(backupKeys()).toEqual(['backups/finplan-20261127-100001-r1.json']);
+    expect(backupKeys()).toEqual(['backups/finplan-20261127-100000-r1.json']);
   });
 
   it('keeps 20 backups after 25 saves', async () => {
@@ -84,10 +97,13 @@ describe('R2Store', () => {
   it('restores a backup and keeps the replaced version as a backup', async () => {
     await store().save(exampleData(), null);
     tick();
-    await store().save({ ...exampleData(), revision: 1 }, 1);
+    const changed = exampleData();
+    await store().save({ ...changed, settings: { ...changed.settings, inflation: 0.05 } }, 1);
     tick();
     const restored = await store().restore('finplan-20261127-100001-r1.json');
     expect(restored.revision).toBe(3);
+    expect(restored.settings.inflation).toBe(exampleData().settings.inflation);
+    expect((await store().load())?.settings.inflation).toBe(exampleData().settings.inflation);
     expect(backupKeys()).toContain('backups/finplan-20261127-100002-r2.json');
   });
 

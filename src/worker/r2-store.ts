@@ -51,9 +51,6 @@ export class R2Store implements DataStore {
     }
     const data: FinplanData = { ...incoming, revision: (current ?? 0) + 1, updatedAt: this.now().toISOString() };
 
-    if (object && text !== null) {
-      await this.bucket.put(`${BACKUP_PREFIX}${backupName(stamp(this.now()), current ?? 0)}`, text, { httpMetadata: JSON_TYPE });
-    }
     const written = await this.bucket.put(DATA_KEY, JSON.stringify(data, null, 2), {
       onlyIf: object ? { etagMatches: object.etag } : { etagDoesNotMatch: '*' },
       httpMetadata: JSON_TYPE,
@@ -61,6 +58,9 @@ export class R2Store implements DataStore {
     if (written === null) {
       const latest = await this.bucket.get(DATA_KEY);
       throw new ConflictError((latest ? revisionOf(await latest.text()) : null) ?? 0);
+    }
+    if (text !== null) {
+      await this.bucket.put(`${BACKUP_PREFIX}${backupName(stamp(this.now()), current ?? 0)}`, text, { httpMetadata: JSON_TYPE });
     }
     await this.prune();
     return data;
