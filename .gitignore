@@ -6,3 +6,5 @@ dist/
 *.xlsx
 finplan.json
 /data/
+.wrangler/
+.dev.vars

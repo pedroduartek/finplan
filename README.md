@@ -48,11 +48,33 @@ To move to another computer: export the file on the Dados screen, clone this rep
 
 The server listens on `127.0.0.1` only and rejects requests from other hosts or origins.
 
+## Cloud
+
+The same app can run as a Cloudflare Worker (`src/worker`, config in `wrangler.jsonc`). The Worker serves the built web app from its assets and the API from an R2 bucket (`finplan-data`, one `finplan.json` plus backups). Cloudflare Access signs people in; the Worker also checks the Access token on every request, assets included, and only lets in the emails listed in the secret.
+
+| Setting | Kind | Meaning |
+| --- | --- | --- |
+| `ACCESS_TEAM_DOMAIN` | var | Access team domain that issues the tokens |
+| `ACCESS_AUD` | var | Audience tag of the Access application; empty denies every request |
+| `ALLOWED_EMAILS` | secret | Comma-separated emails allowed in, case-insensitive |
+
+```sh
+pnpm exec wrangler secret put ALLOWED_EMAILS
+pnpm run deploy    # vite build && wrangler deploy
+```
+
+To upload existing data once, before the first visit:
+
+```sh
+pnpm exec wrangler r2 object put finplan-data/finplan.json --file <path> --remote
+```
+
 ## How it is built
 
 - `src/domain`: the data schema (Zod) and a pure projection engine. The file stores only what was observed or decided; everything else is derived.
 - `src/server`: a small Hono server that reads and writes the file atomically, with revision checks and backups.
 - `src/web`: the React interface (Vite, Recharts).
+- `src/worker`: the Cloudflare Worker entry, the R2 data store and the Access token check.
 
 ## Development
 

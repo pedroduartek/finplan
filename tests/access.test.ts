@@ -1,33 +1,19 @@
 import { Hono } from 'hono';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { accessGuard, type Jwk } from '../src/worker/access';
+import { createAccessSigner, part, type AccessSigner } from './fakes';
 
 const AUD = 'aud-1';
-const enc = new TextEncoder();
-let pair: CryptoKeyPair;
+let signer: AccessSigner;
 let jwk: Jwk;
 let n = 0;
 
-const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const part = (o: unknown) => b64(enc.encode(JSON.stringify(o)));
-
 beforeAll(async () => {
-  pair = (await crypto.subtle.generateKey(
-    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
-    true,
-    ['sign', 'verify'],
-  )) as CryptoKeyPair;
-  const raw = (await crypto.subtle.exportKey('jwk', pair.publicKey)) as { n: string; e: string };
-  jwk = { kid: 'k1', kty: 'RSA', n: raw.n, e: raw.e };
+  signer = await createAccessSigner(AUD);
+  jwk = signer.jwk;
 });
 
-async function sign(claims: Record<string, unknown>, team: string, kid = 'k1', alg = 'RS256'): Promise<string> {
-  const now = Math.floor(Date.now() / 1000);
-  const head = part({ alg, kid });
-  const body = part(Object.fromEntries(Object.entries({ aud: [AUD], iss: `https://${team}`, exp: now + 300, email: 'a@example.com', ...claims }).filter(([, v]) => v !== undefined)));
-  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, enc.encode(`${head}.${body}`));
-  return `${head}.${body}.${b64(new Uint8Array(sig))}`;
-}
+const sign = (claims: Record<string, unknown>, team: string, kid?: string, alg?: string) => signer.sign(claims, team, kid, alg);
 
 function setup(opts: { audience?: string; allowedEmails?: string; keys?: Jwk[]; load?: () => Promise<Jwk[]> } = {}) {
   const team = `t${++n}.example.com`;
@@ -152,7 +138,7 @@ describe('accessGuard', () => {
     const { team, app } = setup();
     const good = await sign({}, team);
     const head = good.split('.')[0];
-    await expectDenied(await call(app, { 'Cf-Access-Jwt-Assertion': `${head}.${b64(enc.encode('null'))}.AAAA` }));
+    await expectDenied(await call(app, { 'Cf-Access-Jwt-Assertion': `${head}.${part(null)}.AAAA` }));
     await expectDenied(await call(app, { 'Cf-Access-Jwt-Assertion': `${head}.%%%.AAAA` }));
     const failing = setup({ load: async () => { throw new Error('down'); } });
     await expectDenied(await call(failing.app, { 'Cf-Access-Jwt-Assertion': await sign({}, failing.team) }));

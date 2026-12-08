@@ -1,0 +1,25 @@
+// Cloudflare Worker for Finplan. Deploy with `pnpm run deploy` (builds the web app first; plain `pnpm deploy` is a pnpm command).
+// Secret, set with `wrangler secret put ALLOWED_EMAILS`: comma-separated emails allowed in.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "finplan",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist/web",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Every request, assets included, goes through the Worker and its Access check.
+    "run_worker_first": true
+  },
+  "r2_buckets": [{ "binding": "DATA", "bucket_name": "finplan-data" }],
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "raspy-wind-cefc.cloudflareaccess.com",
+    // Audience tag of the Access application. Empty denies every request.
+    "ACCESS_AUD": ""
+  },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "finplan.pedroduartek.com", "custom_domain": true }],
+  "observability": { "enabled": true }
+}
