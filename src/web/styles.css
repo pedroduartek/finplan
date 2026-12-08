@@ -220,7 +220,8 @@ tr.section td { background: var(--surface-2); font-size: 0.8rem; font-weight: 65
   .nav-toggle { display: block; margin-left: auto; }
   .content { padding: 12px; min-width: 0; }
   .card { padding: 14px; }
-  .stats, .two-columns { grid-template-columns: minmax(0, 1fr); }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .two-columns { grid-template-columns: minmax(0, 1fr); }
   .card-header { flex-wrap: wrap; }
   .quick-form { max-width: none; }
 }

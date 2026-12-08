@@ -7,6 +7,9 @@ import { money, moneyExact, monthLabel } from '../format';
 import { currentMonth, OTHER_ITEMS } from '../helpers';
 import { useData } from '../store';
 
+/** The name of a line added here without a description; "Outros" stays the plan's remainder. */
+const NO_DESCRIPTION = 'Sem descrição';
+
 /** A quick way to add a spending line to the current month, made for the phone. */
 export function QuickAddScreen() {
   const { data, update, saving, projection, baseScenarioId } = useData();
@@ -36,7 +39,7 @@ export function QuickAddScreen() {
 
   const save = async () => {
     if (!amount) return;
-    const item = { name: name.trim() || OTHER_ITEMS, amount };
+    const item = { name: name.trim() || NO_DESCRIPTION, amount };
     const saved = await update((current) => addItem(current, baseScenarioId, month, categoryId, item, OTHER_ITEMS, budget), 'Despesa adicionada');
     if (saved) {
       setName('');
@@ -56,7 +59,7 @@ export function QuickAddScreen() {
             </select>
           </Field>
           <Field label="Descrição">
-            <input type="text" list={listId} value={name} placeholder={OTHER_ITEMS} onChange={(event) => setName(event.target.value)} />
+            <input type="text" list={listId} value={name} placeholder={NO_DESCRIPTION} onChange={(event) => setName(event.target.value)} />
             <datalist id={listId}>{itemNames(data, categoryId).map((item) => <option key={item} value={item} />)}</datalist>
           </Field>
           <Field label="Valor" group>
