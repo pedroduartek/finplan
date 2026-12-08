@@ -39,6 +39,26 @@ describe('worker', () => {
     expect(res.status).toBe(403);
   });
 
+  it.each(['/', '/api/data'])('denies %s to a valid token whose email is not allowed', async (path) => {
+    const app = createWorkerApp(fakeEnv(), { load: async () => [signer.jwk] });
+    const token = await signer.sign({ email: 'c@example.com' }, TEAM);
+    const res = await app.request(url(path), { headers: { 'Cf-Access-Jwt-Assertion': token } });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ error: 'signed-out' });
+  });
+
+  it('denies everything while the allowed emails are empty', async () => {
+    const app = createWorkerApp(fakeEnv({ ALLOWED_EMAILS: '' }), { load: async () => [signer.jwk] });
+    const token = await signer.sign({}, TEAM);
+    const res = await app.request(url('/'), { headers: { 'Cf-Access-Jwt-Assertion': token } });
+    expect(res.status).toBe(403);
+  });
+
+  it.each(['HEAD', 'OPTIONS'])('denies %s /api/data without a token', async (method) => {
+    const res = await worker.fetch(new Request(url('/api/data'), { method }), fakeEnv(), {} as never);
+    expect(res.status).toBe(403);
+  });
+
   describe('with a valid token', () => {
     let env: Env;
     let call: (path: string, init?: RequestInit) => Promise<Response>;
