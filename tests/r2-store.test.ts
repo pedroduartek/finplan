@@ -116,4 +116,25 @@ describe('R2Store', () => {
     await expect(store().save({ nope: true }, null)).rejects.toBeInstanceOf(InvalidDataError);
     expect(bucket.objects.size).toBe(0);
   });
+
+  it('still returns the saved data when the backup write fails', async () => {
+    await store().save(exampleData(), null);
+    tick();
+    const real = bucket.put.bind(bucket);
+    bucket.put = async (key, value, options) => {
+      if (key.startsWith('backups/')) throw new Error('boom');
+      return real(key, value, options);
+    };
+    const saved = await store().save(exampleData(), 1);
+    expect(saved.revision).toBe(2);
+    expect(JSON.parse(bucket.objects.get('finplan.json')!.text).revision).toBe(2);
+  });
+
+  it('still returns the saved data when pruning fails', async () => {
+    await store().save(exampleData(), null);
+    tick();
+    bucket.delete = async () => { throw new Error('boom'); };
+    bucket.list = async () => { throw new Error('boom'); };
+    expect((await store().save(exampleData(), 1)).revision).toBe(2);
+  });
 });

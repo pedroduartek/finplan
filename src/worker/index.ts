@@ -30,6 +30,17 @@ export function createWorkerApp(env: Env, options: { load?: KeyLoader } = {}): H
     '*',
     accessGuard({ teamDomain: env.ACCESS_TEAM_DOMAIN, audience: env.ACCESS_AUD, allowedEmails: env.ALLOWED_EMAILS, load: options.load }),
   );
+  app.use('*', async (context, next) => {
+    const origin = context.req.header('Origin');
+    if (origin !== undefined) {
+      let host: string | null = null;
+      try { host = new URL(origin).host; } catch { host = null; }
+      if (host !== new URL(context.req.url).host) {
+        return context.json({ error: 'forbidden', message: 'Pedido de outra origem.' }, 403);
+      }
+    }
+    await next();
+  });
   app.route('/', createApi(new R2Store(env.DATA), { guard: passThrough }));
   app.all('*', (context) => env.ASSETS.fetch(context.req.raw));
   return app;

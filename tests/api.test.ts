@@ -46,4 +46,15 @@ describe('api request classification', () => {
     await expect(api.backups()).resolves.toEqual([]);
     expect(fetchMock.mock.calls[0]).toEqual(['/api/backups', expect.objectContaining({ redirect: 'manual', credentials: 'same-origin' })]);
   });
+
+  it('reports a 403 with an HTML body as signed out', async () => {
+    stub(async () => new Response('<html>login</html>', { status: 403, headers: { 'content-type': 'text/html' } }));
+    expect((await fail(api.backups())).code).toBe('signed-out');
+  });
+
+  it('keeps a 403 with a JSON body as its own error', async () => {
+    stub(async () => new Response(JSON.stringify({ error: 'forbidden', message: 'Nope' }), { status: 403, headers: { 'content-type': 'application/json' } }));
+    const error = await fail(api.backups());
+    expect([error.status, error.code]).toEqual([403, 'forbidden']);
+  });
 });

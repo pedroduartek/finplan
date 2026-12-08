@@ -46,7 +46,7 @@ const describe = (error: unknown): Notice => {
   if (error instanceof ApiError) {
     if (error.code === 'signed-out') return { kind: 'error', text: error.message, reload: true };
     if (error.code === 'conflict') {
-      return { kind: 'error', text: 'Os dados foram alterados noutra janela. Recarregue a página para continuar.' };
+      return { kind: 'error', text: 'Os dados foram alterados noutra janela ou noutro dispositivo. Recarregue a página para continuar.' };
     }
     if (error.code === 'invalid-data') {
       return { kind: 'error', text: 'O ficheiro de dados não é válido.', details: error.problems };

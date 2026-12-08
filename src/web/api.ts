@@ -46,7 +46,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const body = (await response.json().catch(() => { parsed = false; return {}; })) as Record<string, unknown>;
   // A success without JSON is a login page served in place of the API.
   if (response.ok && !parsed) throw signedOut();
-  if ((response.status === 401 || response.status === 403) && body.error === 'signed-out') throw signedOut();
+  if ((response.status === 401 || response.status === 403) && (!parsed || body.error === 'signed-out')) throw signedOut();
   if (!response.ok) {
     throw new ApiError(
       response.status,

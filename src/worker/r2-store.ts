@@ -59,10 +59,14 @@ export class R2Store implements DataStore {
       const latest = await this.bucket.get(DATA_KEY);
       throw new ConflictError((latest ? revisionOf(await latest.text()) : null) ?? 0);
     }
-    if (text !== null) {
-      await this.bucket.put(`${BACKUP_PREFIX}${backupName(stamp(this.now()), current ?? 0)}`, text, { httpMetadata: JSON_TYPE });
+    try {
+      if (text !== null) {
+        await this.bucket.put(`${BACKUP_PREFIX}${backupName(stamp(this.now()), current ?? 0)}`, text, { httpMetadata: JSON_TYPE });
+      }
+      await this.prune();
+    } catch {
+      console.error('Backup or prune failed after a successful save.');
     }
-    await this.prune();
     return data;
   }
 

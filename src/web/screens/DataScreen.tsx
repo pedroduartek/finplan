@@ -161,7 +161,7 @@ function MirrorCard({ revision }: { revision: number }) {
 
   useEffect(() => {
     let current = true;
-    api.mirror().then((next) => { if (current) setStatus(next); }).catch(() => { if (current) setStatus({ supported: false, dir: null, copiedAt: null, error: null }); });
+    api.mirror().then((next) => { if (current) setStatus(next); }).catch(() => { if (current) setStatus({ supported: true, dir: null, copiedAt: null, error: null }); });
     return () => { current = false; };
   }, [revision]);
 

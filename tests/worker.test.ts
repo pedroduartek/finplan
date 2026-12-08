@@ -101,4 +101,19 @@ describe('worker', () => {
       expect(((await got.json()) as { data: { revision: number } }).data.revision).toBe(1);
     });
   });
+
+  it('rejects a foreign Origin on a valid token', async () => {
+    const app = createWorkerApp(fakeEnv(), { load: async () => [signer.jwk] });
+    const token = await signer.sign({ email: 'a@example.com' }, TEAM);
+    const res = await app.request(url('/api/backups/x/restore'), { method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': token, Origin: 'https://evil.example.org' } });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'forbidden', message: 'Pedido de outra origem.' });
+  });
+
+  it('lets a same-origin Origin through to the route', async () => {
+    const app = createWorkerApp(fakeEnv(), { load: async () => [signer.jwk] });
+    const token = await signer.sign({ email: 'a@example.com' }, TEAM);
+    const res = await app.request(url('/api/backups/x/restore'), { method: 'POST', headers: { 'Cf-Access-Jwt-Assertion': token, Origin: 'https://finplan.example.com' } });
+    expect(res.status).not.toBe(403);
+  });
 });
