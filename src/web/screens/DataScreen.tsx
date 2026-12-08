@@ -126,10 +126,6 @@ export function DataScreen() {
       <CategoriesCard />
       <AssetsCard />
 
-      <Card title="Cópia de segurança" hint="Descarrega no seu aparelho uma cópia dos dados atuais, sem passar pelo servidor.">
-        <Button icon={mdiDownload} onClick={download}>Descarregar cópia</Button>
-      </Card>
-
       <MirrorCard revision={data.revision} />
 
       <Card title="Cópias de segurança" hint="Cada alteração guarda a versão anterior. Ficam as 20 mais recentes e uma por dia durante 90 dias.">
