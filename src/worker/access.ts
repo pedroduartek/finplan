@@ -106,7 +106,7 @@ function tokenFrom(request: Request): string | null {
 }
 
 export function accessGuard(config: { teamDomain: string; audience: string; allowedEmails: string; load?: KeyLoader }): MiddlewareHandler {
-  const allowed = config.allowedEmails.split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const allowed = (config.allowedEmails ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean);
   const deny = (c: Parameters<MiddlewareHandler>[0]) =>
     c.json({ error: 'signed-out', message: 'Sessão terminada. Recarregue a página para entrar de novo.' }, 403);
   return async (c, next) => {

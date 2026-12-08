@@ -15,7 +15,7 @@ beforeAll(async () => {
 
 const sign = (claims: Record<string, unknown>, team: string, kid?: string, alg?: string) => signer.sign(claims, team, kid, alg);
 
-function setup(opts: { audience?: string; allowedEmails?: string; keys?: Jwk[]; load?: () => Promise<Jwk[]> } = {}) {
+function setup(opts: { audience?: string; allowedEmails?: string | null; keys?: Jwk[]; load?: () => Promise<Jwk[]> } = {}) {
   const team = `t${++n}.example.com`;
   const app = new Hono();
   app.use(
@@ -23,7 +23,7 @@ function setup(opts: { audience?: string; allowedEmails?: string; keys?: Jwk[]; 
     accessGuard({
       teamDomain: team,
       audience: opts.audience ?? AUD,
-      allowedEmails: opts.allowedEmails ?? 'a@example.com',
+      allowedEmails: opts.allowedEmails === null ? (undefined as unknown as string) : (opts.allowedEmails ?? 'a@example.com'),
       load: opts.load ?? (async () => opts.keys ?? [jwk]),
     }),
   );
@@ -88,6 +88,10 @@ describe('accessGuard', () => {
   });
   it('denies everything when allowedEmails is empty', async () => {
     const { team, app } = setup({ allowedEmails: '' });
+    await expectDenied(await call(app, { 'Cf-Access-Jwt-Assertion': await sign({}, team) }));
+  });
+  it('denies everything when the allowedEmails secret is not set', async () => {
+    const { team, app } = setup({ allowedEmails: null });
     await expectDenied(await call(app, { 'Cf-Access-Jwt-Assertion': await sign({}, team) }));
   });
   it('denies everything when audience is empty', async () => {

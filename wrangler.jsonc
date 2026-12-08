@@ -16,7 +16,7 @@
   "vars": {
     "ACCESS_TEAM_DOMAIN": "raspy-wind-cefc.cloudflareaccess.com",
     // Audience tag of the Access application. Empty denies every request.
-    "ACCESS_AUD": ""
+    "ACCESS_AUD": "6ad06bc5986570a3b29687a60d783b93ca64a88f4896c6e0d64f36a6b6b7df1d"
   },
   "workers_dev": false,
   "preview_urls": false,
