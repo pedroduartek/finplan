@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { accessGuard, type Jwk } from '../src/worker/access';
 
 const AUD = 'aud-1';
@@ -21,15 +21,15 @@ beforeAll(async () => {
   jwk = { kid: 'k1', kty: 'RSA', n: raw.n, e: raw.e };
 });
 
-async function sign(claims: Record<string, unknown>, team: string, kid = 'k1'): Promise<string> {
+async function sign(claims: Record<string, unknown>, team: string, kid = 'k1', alg = 'RS256'): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  const head = part({ alg: 'RS256', kid });
-  const body = part({ aud: [AUD], iss: `https://${team}`, exp: now + 300, email: 'a@example.com', ...claims });
+  const head = part({ alg, kid });
+  const body = part(Object.fromEntries(Object.entries({ aud: [AUD], iss: `https://${team}`, exp: now + 300, email: 'a@example.com', ...claims }).filter(([, v]) => v !== undefined)));
   const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, enc.encode(`${head}.${body}`));
   return `${head}.${body}.${b64(new Uint8Array(sig))}`;
 }
 
-function setup(opts: { audience?: string; allowedEmails?: string; keys?: Jwk[] } = {}) {
+function setup(opts: { audience?: string; allowedEmails?: string; keys?: Jwk[]; load?: () => Promise<Jwk[]> } = {}) {
   const team = `t${++n}.example.com`;
   const app = new Hono();
   app.use(
@@ -38,7 +38,7 @@ function setup(opts: { audience?: string; allowedEmails?: string; keys?: Jwk[] }
       teamDomain: team,
       audience: opts.audience ?? AUD,
       allowedEmails: opts.allowedEmails ?? 'a@example.com',
-      load: async () => opts.keys ?? [jwk],
+      load: opts.load ?? (async () => opts.keys ?? [jwk]),
     }),
   );
   app.get('/x', (c) => c.text('ok'));
@@ -107,5 +107,54 @@ describe('accessGuard', () => {
   it('denies everything when audience is empty', async () => {
     const { team, app } = setup({ audience: '' });
     await expectDenied(await call(app, { 'Cf-Access-Jwt-Assertion': await sign({ aud: [''] }, team) }));
+  });
+
+  it('denies a token without exp', async () => {
+    const { team, app } = setup();
+    await expectDenied(await call(app, { 'Cf-Access-Jwt-Assertion': await sign({ exp: undefined }, team) }));
+  });
+  it('denies a future nbf', async () => {
+    const { team, app } = setup();
+    const nbf = Math.floor(Date.now() / 1000) + 600;
+    await expectDenied(await call(app, { 'Cf-Access-Jwt-Assertion': await sign({ nbf }, team) }));
+  });
+  it.each(['none', 'HS256'])('denies alg %s', async (alg) => {
+    const { team, app } = setup();
+    await expectDenied(await call(app, { 'Cf-Access-Jwt-Assertion': await sign({}, team, 'k1', alg) }));
+  });
+  it('ignores a cookie with a longer name', async () => {
+    const { team, app } = setup();
+    await expectDenied(await call(app, { Cookie: `xCF_Authorization=${await sign({}, team)}` }));
+  });
+  it('picks up a rotated key on a second load', async () => {
+    const load = vi.fn<() => Promise<Jwk[]>>().mockResolvedValueOnce([]).mockResolvedValue([jwk]);
+    const { team, app } = setup({ load });
+    expect((await call(app, { 'Cf-Access-Jwt-Assertion': await sign({}, team) })).status).toBe(200);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+  it('does not refetch certs for an unknown kid within 60 s', async () => {
+    const load = vi.fn<() => Promise<Jwk[]>>().mockResolvedValue([jwk]);
+    const { team, app } = setup({ load });
+    await expectDenied(await call(app, { 'Cf-Access-Jwt-Assertion': await sign({}, team, 'nope') }));
+    expect(load).toHaveBeenCalledTimes(2);
+    await expectDenied(await call(app, { 'Cf-Access-Jwt-Assertion': await sign({}, team, 'nope') }));
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+  it('denies when the allowed list has only separators', async () => {
+    const { team, app } = setup({ allowedEmails: ' , ' });
+    await expectDenied(await call(app, { 'Cf-Access-Jwt-Assertion': await sign({}, team) }));
+  });
+  it('denies a non-string email', async () => {
+    const { team, app } = setup();
+    await expectDenied(await call(app, { 'Cf-Access-Jwt-Assertion': await sign({ email: 5 }, team) }));
+  });
+  it('denies garbage and null payloads, and a failing certs load', async () => {
+    const { team, app } = setup();
+    const good = await sign({}, team);
+    const head = good.split('.')[0];
+    await expectDenied(await call(app, { 'Cf-Access-Jwt-Assertion': `${head}.${b64(enc.encode('null'))}.AAAA` }));
+    await expectDenied(await call(app, { 'Cf-Access-Jwt-Assertion': `${head}.%%%.AAAA` }));
+    const failing = setup({ load: async () => { throw new Error('down'); } });
+    await expectDenied(await call(failing.app, { 'Cf-Access-Jwt-Assertion': await sign({}, failing.team) }));
   });
 });

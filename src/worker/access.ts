@@ -47,30 +47,37 @@ function base64UrlJson<T>(part: string): T {
 }
 
 const denied = () => new AccessDenied('Acesso negado.');
+const REFRESH_MIN_MS = 60 * 1000;
 
-/** Checks signature (RS256), issuer, audience and time window. Returns the signed-in email. */
+/** Checks signature (RS256), issuer, audience and time window. Returns the signed-in email. Only throws AccessDenied. */
 export async function verifyAccessJwt(
   token: string,
   teamDomain: string,
   audience: string,
   load: KeyLoader = loadKeysFromAccess,
 ): Promise<string> {
+  try {
+    return await verify(token, teamDomain, audience, load);
+  } catch (error) {
+    throw error instanceof AccessDenied ? error : denied();
+  }
+}
+
+async function verify(token: string, teamDomain: string, audience: string, load: KeyLoader): Promise<string> {
   const parts = token.split('.');
   if (parts.length !== 3) throw denied();
   const [headerPart, payloadPart, signaturePart] = parts as [string, string, string];
-  let header: { alg?: string; kid?: string };
-  let payload: { aud?: string | string[]; iss?: string; exp?: number; nbf?: number; email?: string };
-  try {
-    header = base64UrlJson(headerPart);
-    payload = base64UrlJson(payloadPart);
-  } catch {
-    throw denied();
-  }
-  if (header.alg !== 'RS256' || !header.kid) throw denied();
+  const header = base64UrlJson<{ alg?: string; kid?: string } | null>(headerPart);
+  const payload = base64UrlJson<{ aud?: string | string[]; iss?: string; exp?: number; nbf?: number; email?: unknown } | null>(payloadPart);
+  if (!header || !payload || header.alg !== 'RS256' || !header.kid) throw denied();
 
+  const before = cached?.at;
   let key = (await signingKeys(teamDomain, load, false)).get(header.kid);
-  // Access rotates its keys: an unknown key id fetches the list again once.
-  if (!key) key = (await signingKeys(teamDomain, load, true)).get(header.kid);
+  // Access rotates its keys: an unknown key id refetches once, at most once a minute per team.
+  const fetchedNow = cached?.at !== before;
+  if (!key && (fetchedNow || Date.now() - (cached?.at ?? 0) >= REFRESH_MIN_MS)) {
+    key = (await signingKeys(teamDomain, load, true)).get(header.kid);
+  }
   if (!key) throw denied();
 
   const valid = await crypto.subtle.verify(
@@ -87,7 +94,7 @@ export async function verifyAccessJwt(
   if (payload.iss !== `https://${teamDomain}`) throw denied();
   if (typeof payload.exp !== 'number' || payload.exp < now - CLOCK_SKEW_SECONDS) throw denied();
   if (typeof payload.nbf === 'number' && payload.nbf > now + CLOCK_SKEW_SECONDS) throw denied();
-  if (!payload.email) throw denied();
+  if (typeof payload.email !== 'string' || !payload.email) throw denied();
   return payload.email;
 }
 
