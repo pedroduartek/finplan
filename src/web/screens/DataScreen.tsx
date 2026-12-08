@@ -126,6 +126,10 @@ export function DataScreen() {
       <CategoriesCard />
       <AssetsCard />
 
+      <Card title="Cópia de segurança" hint="Descarrega no seu aparelho uma cópia dos dados atuais, sem passar pelo servidor.">
+        <Button icon={mdiDownload} onClick={download}>Descarregar cópia</Button>
+      </Card>
+
       <MirrorCard revision={data.revision} />
 
       <Card title="Cópias de segurança" hint="Cada alteração guarda a versão anterior. Ficam as 20 mais recentes e uma por dia durante 90 dias.">
@@ -161,7 +165,7 @@ function MirrorCard({ revision }: { revision: number }) {
 
   useEffect(() => {
     let current = true;
-    api.mirror().then((next) => { if (current) setStatus(next); }).catch(() => { if (current) setStatus({ dir: null, copiedAt: null, error: null }); });
+    api.mirror().then((next) => { if (current) setStatus(next); }).catch(() => { if (current) setStatus({ supported: false, dir: null, copiedAt: null, error: null }); });
     return () => { current = false; };
   }, [revision]);
 
@@ -177,6 +181,8 @@ function MirrorCard({ revision }: { revision: number }) {
       ))
       .finally(() => setBusy(false));
   };
+
+  if (status && !status.supported) return null;
 
   return (
     <Card title="Segunda cópia" hint="Uma pasta noutro disco ou numa pasta sincronizada. Cada alteração copia para lá o ficheiro atual e guarda uma cópia por mês. Esta escolha fica só neste computador."

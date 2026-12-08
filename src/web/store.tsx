@@ -7,6 +7,7 @@ export interface Notice {
   kind: 'success' | 'error';
   text: string;
   details?: string[];
+  reload?: boolean;
 }
 
 interface StoreState {
@@ -43,6 +44,7 @@ const describe = (error: unknown): Notice => {
     return { kind: 'error', text: 'Os dados não são válidos, por isso não foram guardados.', details: error.problems };
   }
   if (error instanceof ApiError) {
+    if (error.code === 'signed-out') return { kind: 'error', text: error.message, reload: true };
     if (error.code === 'conflict') {
       return { kind: 'error', text: 'Os dados foram alterados noutra janela. Recarregue a página para continuar.' };
     }

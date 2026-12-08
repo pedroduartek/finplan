@@ -26,19 +26,27 @@ export interface BackupInfo {
 }
 
 export interface MirrorStatus {
+  supported: boolean;
   dir: string | null;
   copiedAt: string | null;
   error: string | null;
 }
 
+const signedOut = () => new ApiError(401, 'signed-out', 'Sessão terminada. Recarregue a página para entrar de novo.');
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, { ...init, headers: { 'content-type': 'application/json' } });
+    response = await fetch(path, { ...init, headers: { 'content-type': 'application/json' }, credentials: 'same-origin', redirect: 'manual' });
   } catch {
-    throw new ApiError(0, 'offline', 'Sem ligação ao servidor local.');
+    throw new ApiError(0, 'offline', 'Sem ligação ao servidor.');
   }
-  const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+  if (response.type === 'opaqueredirect') throw signedOut();
+  let parsed = true;
+  const body = (await response.json().catch(() => { parsed = false; return {}; })) as Record<string, unknown>;
+  // A success without JSON is a login page served in place of the API.
+  if (response.ok && !parsed) throw signedOut();
+  if ((response.status === 401 || response.status === 403) && body.error === 'signed-out') throw signedOut();
   if (!response.ok) {
     throw new ApiError(
       response.status,

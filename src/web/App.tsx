@@ -1,4 +1,4 @@
-import { mdiBullseyeArrow, mdiChartBoxOutline, mdiCalendarMonthOutline, mdiCalendarTextOutline, mdiChartLine, mdiClose, mdiDatabaseOutline, mdiFinance, mdiHomeCityOutline, mdiTable, mdiTuneVariant, mdiViewDashboardOutline } from '@mdi/js';
+import { mdiBullseyeArrow, mdiChartBoxOutline, mdiCalendarMonthOutline, mdiCalendarTextOutline, mdiChartLine, mdiClose, mdiDatabaseOutline, mdiFinance, mdiHomeCityOutline, mdiReload, mdiTable, mdiTuneVariant, mdiViewDashboardOutline } from '@mdi/js';
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
 import { monthsWaiting } from '../domain/analysis';
 import { exampleData } from '../domain/example';
@@ -51,7 +51,8 @@ export function NoticeBar({ notice, onClose }: { notice: Notice; onClose?: () =>
           <ul>{notice.details.slice(0, 8).map((detail) => <li key={detail}>{detail}</li>)}</ul>
         )}
       </div>
-      {onClose && <Button variant="quiet" icon={mdiClose} onClick={onClose}>Fechar</Button>}
+      {notice.reload && <Button icon={mdiReload} onClick={() => window.location.reload()}>Recarregar</Button>}
+      {onClose && !notice.reload && <Button variant="quiet" icon={mdiClose} onClick={onClose}>Fechar</Button>}
     </div>
   );
 }
