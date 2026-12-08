@@ -1,0 +1,7 @@
+{
+  "name": "Finplan",
+  "short_name": "Finplan",
+  "start_url": "/#/painel",
+  "display": "standalone",
+  "icons": [{ "src": "/favicon.svg", "type": "image/svg+xml", "sizes": "any" }]
+}

@@ -1,11 +1,11 @@
-import { mdiBullseyeArrow, mdiChartBoxOutline, mdiCalendarMonthOutline, mdiCalendarTextOutline, mdiChartLine, mdiClose, mdiDatabaseOutline, mdiFinance, mdiHomeCityOutline, mdiReload, mdiTable, mdiTuneVariant, mdiViewDashboardOutline } from '@mdi/js';
+import { mdiBullseyeArrow, mdiChartBoxOutline, mdiCalendarMonthOutline, mdiCalendarTextOutline, mdiChartLine, mdiClose, mdiDatabaseOutline, mdiFinance, mdiHomeCityOutline, mdiPlusCircleOutline, mdiReload, mdiTable, mdiTuneVariant, mdiUnfoldLessHorizontal, mdiUnfoldMoreHorizontal, mdiViewDashboardOutline } from '@mdi/js';
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
 import { monthsWaiting } from '../domain/analysis';
 import { exampleData } from '../domain/example';
 import { addMonths, isMonth } from '../domain/month';
 import { emptyData } from '../domain/schema';
 import { Button, Icon } from './components/ui';
-import { currentMonth } from './helpers';
+import { currentMonth, useRemembered } from './helpers';
 import { AnalysisScreen } from './screens/AnalysisScreen';
 import { Assumptions } from './screens/Assumptions';
 import { Dashboard } from './screens/Dashboard';
@@ -15,11 +15,14 @@ import { LoanScreen } from './screens/LoanScreen';
 import { YearScreen } from './screens/YearScreen';
 import { MonthScreen } from './screens/MonthScreen';
 import { Projection } from './screens/Projection';
+import { QuickAddScreen } from './screens/QuickAddScreen';
 import { SheetScreen } from './screens/SheetScreen';
 import { useStore, type Notice } from './store';
 
-const SECTIONS = [
-  { path: 'painel', label: 'Painel', icon: mdiViewDashboardOutline },
+// `phone`: shown on a phone before "Versão completa"; `phoneLabel`: its name there.
+const SECTIONS: { path: string; label: string; icon: string; phone?: boolean; phoneLabel?: string }[] = [
+  { path: 'painel', label: 'Painel', icon: mdiViewDashboardOutline, phone: true, phoneLabel: 'Resumo' },
+  { path: 'adicionar', label: 'Adicionar', icon: mdiPlusCircleOutline, phone: true },
   { path: 'mes', label: 'Mês', icon: mdiCalendarMonthOutline },
   { path: 'ano', label: 'Ano', icon: mdiCalendarTextOutline },
   { path: 'projecao', label: 'Projeção', icon: mdiChartLine },
@@ -131,6 +134,7 @@ class ScreenBoundary extends Component<{ children: ReactNode }, { message: strin
 export function App() {
   const store = useStore();
   const [section = 'painel', parameter] = useHashRoute();
+  const [fullNav, setFullNav] = useRemembered('finplan.fullNav', ['true', 'false'] as const, 'false');
   // Braces matter: scrollTo can return a promise, which React would take for a cleanup function.
   useEffect(() => { window.scrollTo(0, 0); }, [section, parameter]);
 
@@ -156,20 +160,27 @@ export function App() {
   const waiting = monthsWaiting(store.data, currentMonth()).length;
   return (
     <div className="layout">
-      <nav className="sidebar" aria-label="Secções">
+      <nav className={`sidebar ${fullNav === 'true' ? 'full' : ''}`} aria-label="Secções">
         <div className="brand"><Icon path={mdiFinance} size={24} />Finplan</div>
         {SECTIONS.map((item) => (
-          <a key={item.path} href={`#/${item.path}`} className={`nav-link ${active === item.path ? 'active' : ''}`}>
-            <Icon path={item.icon} />{item.label}
+          <a key={item.path} href={`#/${item.path}`} className={`nav-link ${item.phone ? 'phone' : ''} ${active === item.path ? 'active' : ''}`}>
+            <Icon path={item.icon} />
+            {item.phoneLabel ? <><span className="wide-label">{item.label}</span><span className="phone-label">{item.phoneLabel}</span></> : item.label}
             {item.path === 'mes' && waiting > 0 && <span className="nav-count" title="Meses por fechar">{waiting}</span>}
           </a>
         ))}
+        <div className="nav-toggle">
+          <Button variant="quiet" icon={fullNav === 'true' ? mdiUnfoldLessHorizontal : mdiUnfoldMoreHorizontal} onClick={() => setFullNav(fullNav === 'true' ? 'false' : 'true')}>
+            {fullNav === 'true' ? 'Versão simples' : 'Versão completa'}
+          </Button>
+        </div>
         <div className="sidebar-foot">{store.saving ? 'A guardar.' : `Revisão ${store.data.revision}`}</div>
       </nav>
       <main className="content">
         {store.notice && <NoticeBar notice={store.notice} onClose={store.dismissNotice} />}
         <ScreenBoundary key={`${active}/${parameter ?? ''}`}>
         {active === 'painel' && <Dashboard />}
+        {active === 'adicionar' && <QuickAddScreen />}
         {active === 'mes' && <MonthScreen key={parameter ?? 'default'} month={parameter && isMonth(parameter) ? parameter : undefined} />}
         {active === 'ano' && <YearScreen year={parameter && /^\d{4}$/.test(parameter) ? Number(parameter) : undefined} />}
         {active === 'projecao' && <Projection />}

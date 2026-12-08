@@ -1,5 +1,6 @@
 import { effectiveScenario, eventHappensIn } from './engine';
 import type { Month } from './month';
+import { setForecast } from './operations';
 import type { FinplanData, MonthItem } from './schema';
 
 /**
@@ -29,4 +30,31 @@ export function eventOnlyCategories(data: FinplanData, scenarioId: string): Set<
   const { rules, events } = effectiveScenario(data, scenarioId);
   const withRule = new Set(rules.filter((rule) => rule.monthlyAmount !== undefined).map((rule) => rule.categoryId));
   return new Set(events.map((event) => event.categoryId).filter((id) => !withRule.has(id)));
+}
+
+/** The lines a category holds in an open month: the stored ones, its stored amount as one line, or the plan's. */
+export function monthLines(data: FinplanData, scenarioId: string, month: Month, categoryId: string, budget: number, restName: string): MonthItem[] {
+  const record = data.months.find((m) => m.month === month);
+  const stored = record?.amounts[categoryId];
+  return record?.items?.[categoryId]
+    ?? (stored !== undefined ? [{ name: restName, amount: stored }] : plannedItems(data, scenarioId, month, categoryId, budget, restName));
+}
+
+const cents = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100;
+
+/**
+ * Adds a spending line to a category of an open month. The lines start from what the month
+ * holds (or the plan), the new amount comes out of the `restName` line, and the rest of the month stays as it was.
+ */
+export function addItem(data: FinplanData, scenarioId: string, month: Month, categoryId: string, item: MonthItem, restName: string, budget: number): FinplanData {
+  const record = data.months.find((m) => m.month === month);
+  const lines = monthLines(data, scenarioId, month, categoryId, budget, restName).flatMap((line) => {
+    if (line.name !== restName) return [{ ...line }];
+    const left = cents(Math.max(0, line.amount - item.amount));
+    return left > 0 ? [{ name: line.name, amount: left }] : [];
+  });
+  lines.push({ ...item });
+  const total = cents(lines.reduce((sum, line) => sum + line.amount, 0));
+  const amounts = { ...record?.amounts, [categoryId]: total };
+  return setForecast(data, month, amounts, record?.note, { ...record?.items, [categoryId]: lines });
 }

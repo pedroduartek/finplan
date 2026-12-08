@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { exampleData } from '../src/domain/example';
-import { eventOnlyCategories, itemNames, plannedItems } from '../src/domain/items';
+import { addItem, eventOnlyCategories, itemNames, plannedItems } from '../src/domain/items';
 import { closeMonth, setForecast, updateClosedMonth } from '../src/domain/operations';
 import { InvalidDataError, parseData, type FinplanData } from '../src/domain/schema';
 
@@ -60,5 +60,56 @@ describe('eventOnlyCategories', () => {
     expect(found.has('holiday-pay')).toBe(true);
     expect(found.has('insurance')).toBe(true);
     expect(found.has('rent')).toBe(false);
+  });
+});
+
+describe('addItem', () => {
+  const jantar = { name: 'Jantar fora', amount: 45 };
+  const add = (data: FinplanData, month: string, item = jantar, budget = 3250) =>
+    parseData(addItem(data, 'base', month, 'one-off', item, 'Outros', budget));
+  const record = (data: FinplanData, month: string) => data.months.find((m) => m.month === month)!;
+
+  it('starts from the plan lines and takes the new line out of the rest', () => {
+    const data = add(withEvent(), '2027-05');
+    expect(record(data, '2027-05')).toEqual({
+      month: '2027-05', closed: false, amounts: { 'one-off': 3250 },
+      items: { 'one-off': [{ name: 'Telhado', amount: 3000 }, { name: 'Outros', amount: 205 }, jantar] },
+    });
+  });
+
+  it('drops the rest when the spending goes past it and lets the total grow', () => {
+    const data = add(withEvent(), '2027-05', { name: 'Sofá', amount: 400.5 });
+    expect(record(data, '2027-05').items).toEqual({ 'one-off': [{ name: 'Telhado', amount: 3000 }, { name: 'Sofá', amount: 400.5 }] });
+    expect(record(data, '2027-05').amounts['one-off']).toBe(3400.5);
+  });
+
+  it('keeps stored lines and appends the new one', () => {
+    const start = parseData(setForecast(withEvent(), '2027-05', { 'one-off': 120 }, undefined, { 'one-off': [{ name: 'Pneus', amount: 100 }, { name: 'Outros', amount: 20 }] }));
+    const data = add(start, '2027-05', { name: 'Café', amount: 5.25 });
+    expect(record(data, '2027-05').items).toEqual({ 'one-off': [{ name: 'Pneus', amount: 100 }, { name: 'Outros', amount: 14.75 }, { name: 'Café', amount: 5.25 }] });
+    expect(record(data, '2027-05').amounts['one-off']).toBe(120);
+  });
+
+  it('turns a stored amount without lines into a rest line', () => {
+    const start = parseData(setForecast(withEvent(), '2027-05', { 'one-off': 100 }));
+    const data = add(start, '2027-05');
+    expect(record(data, '2027-05').items).toEqual({ 'one-off': [{ name: 'Outros', amount: 55 }, jantar] });
+  });
+
+  it('keeps the other categories, their lines and the note of the month', () => {
+    const start = withEvent();
+    start.categories.find((c) => c.id === 'leisure')!.itemised = true;
+    const leisure = [{ name: 'Cinema', amount: 30 }];
+    const withForecast = parseData(setForecast(start, '2027-05', { rent: 999, leisure: 30 }, 'Mês de obras', { leisure }));
+    const data = add(withForecast, '2027-05');
+    expect(record(data, '2027-05')).toEqual({
+      month: '2027-05', closed: false, amounts: { rent: 999, leisure: 30, 'one-off': 3250 },
+      items: { leisure, 'one-off': [{ name: 'Telhado', amount: 3000 }, { name: 'Outros', amount: 205 }, jantar] },
+      note: 'Mês de obras',
+    });
+  });
+
+  it('refuses a closed month', () => {
+    expect(() => addItem(withEvent(), 'base', '2026-06', 'one-off', jantar, 'Outros', 0)).toThrow(/already closed/);
   });
 });

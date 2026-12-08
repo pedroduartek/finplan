@@ -208,6 +208,23 @@ tr.section td { background: var(--surface-2); font-size: 0.8rem; font-weight: 65
   .month-grid { grid-template-columns: 1fr; }
 }
 
+.phone-label, .nav-toggle { display: none; }
+.quick-form { display: flex; flex-direction: column; gap: 14px; max-width: 420px; }
+.quick-form select, .quick-form input[type="text"], .quick-form .number-input { width: 100%; }
+
+/* Phone: Resumo and Adicionar first, the rest behind "Versão completa"; one column everywhere. */
+@media (max-width: 640px) {
+  .sidebar:not(.full) .nav-link:not(.phone) { display: none; }
+  .wide-label { display: none; }
+  .phone-label { display: inline; }
+  .nav-toggle { display: block; margin-left: auto; }
+  .content { padding: 12px; min-width: 0; }
+  .card { padding: 14px; }
+  .stats, .two-columns { grid-template-columns: minmax(0, 1fr); }
+  .card-header { flex-wrap: wrap; }
+  .quick-form { max-width: none; }
+}
+
 /* Sheet: one wide table that scrolls inside its box, with the header and the first column kept in view. */
 .sheet-scroll { overflow: auto; max-height: calc(100vh - 150px); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .sheet { width: max-content; border-collapse: separate; border-spacing: 0; font-size: 0.82rem; }
