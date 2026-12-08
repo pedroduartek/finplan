@@ -1,51 +1,15 @@
 import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { parseData, type FinplanData } from '../domain/schema';
+import { backupName, backupsToDelete, BACKUP_PATTERN, parseBackupName, sortNewestFirst, type BackupInfo } from './backups';
+import { ConflictError, MirrorError, NotFoundError, type DataStore, type MirrorControl, type MirrorStatus } from './store';
 
 export const DATA_FILE = 'finplan.json';
 const CONFIG_FILE = 'config.json';
 const BACKUP_DIR = 'backups';
-const BACKUP_PATTERN = /^finplan-(\d{8})-(\d{6})-r(\d+)\.json$/;
-const KEEP_NEWEST = 20;
-const KEEP_DAILY_DAYS = 90;
 
-export class ConflictError extends Error {
-  constructor(public readonly currentRevision: number) {
-    super('The data file changed since it was loaded');
-    this.name = 'ConflictError';
-  }
-}
-
-export class NotFoundError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'NotFoundError';
-  }
-}
-
-export class MirrorError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'MirrorError';
-  }
-}
-
-export interface MirrorStatus {
-  /** The second folder every save is copied to, or null when there is none. */
-  dir: string | null;
-  /** When the copy there was last written. */
-  copiedAt: string | null;
-  /** Why the last copy failed. Saving the data itself never depends on the copy. */
-  error: string | null;
-}
-
-export interface BackupInfo {
-  name: string;
-  /** ISO date taken from the file name: when the replaced version was put aside. */
-  savedAt: string;
-  revision: number;
-  size: number;
-}
+export { ConflictError, MirrorError, NotFoundError };
+export type { BackupInfo, DataStore, MirrorControl, MirrorStatus };
 
 const stamp = (date: Date): string => {
   const pad = (value: number) => String(value).padStart(2, '0');
@@ -99,7 +63,7 @@ export class Storage {
     mkdirSync(this.dir, { recursive: true });
     if (existsSync(this.file)) {
       mkdirSync(this.backupDir, { recursive: true });
-      copyFileSync(this.file, join(this.backupDir, `finplan-${stamp(this.now())}-r${current ?? 0}.json`));
+      copyFileSync(this.file, join(this.backupDir, backupName(stamp(this.now()), current ?? 0)));
       this.pruneBackups();
     }
     const temporary = `${this.file}.${process.pid}.tmp`;
@@ -180,17 +144,11 @@ export class Storage {
     if (!existsSync(this.backupDir)) return [];
     const backups: BackupInfo[] = [];
     for (const name of readdirSync(this.backupDir)) {
-      const match = BACKUP_PATTERN.exec(name);
-      if (!match) continue;
-      const [, day, time, revision] = match as unknown as [string, string, string, string];
-      backups.push({
-        name,
-        savedAt: `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6, 8)}T${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4, 6)}`,
-        revision: Number(revision),
-        size: statSync(join(this.backupDir, name)).size,
-      });
+      const parsed = parseBackupName(name);
+      if (!parsed) continue;
+      backups.push({ name, ...parsed, size: statSync(join(this.backupDir, name)).size });
     }
-    return backups.sort((a, b) => (a.name < b.name ? 1 : -1));
+    return sortNewestFirst(backups);
   }
 
   /** Puts a backup back as the data file. The version it replaces becomes a backup itself. */
@@ -201,17 +159,22 @@ export class Storage {
     return this.save(JSON.parse(readFileSync(join(this.backupDir, name), 'utf8')), null);
   }
 
-  /** Keeps the newest backups, plus the last one of each day for a while. */
   private pruneBackups(): void {
-    const backups = this.listBackups();
-    const oldest = new Date(this.now().getTime() - KEEP_DAILY_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    const daysKept = new Set<string>();
-    backups.forEach((backup, index) => {
-      const day = backup.savedAt.slice(0, 10);
-      const lastOfDay = !daysKept.has(day);
-      daysKept.add(day);
-      if (index < KEEP_NEWEST || (lastOfDay && day >= oldest)) return;
-      unlinkSync(join(this.backupDir, backup.name));
-    });
+    for (const name of backupsToDelete(this.listBackups().map((backup) => backup.name), this.now())) {
+      unlinkSync(join(this.backupDir, name));
+    }
+  }
+
+  /** The same storage behind the async interface the API uses. */
+  asDataStore(): DataStore {
+    const mirror: MirrorControl = { status: () => this.mirror(), set: (dir) => this.setMirror(dir) };
+    return {
+      location: this.file,
+      load: async () => this.load(),
+      save: async (raw, baseRevision) => this.save(raw, baseRevision),
+      listBackups: async () => this.listBackups(),
+      restore: async (name) => this.restore(name),
+      mirror,
+    };
   }
 }

@@ -141,7 +141,7 @@ describe('mirror folder', () => {
 
 describe('API', () => {
   const call = (path: string, init: RequestInit = {}, headers: Record<string, string> = {}) =>
-    createApi(storage()).request(`http://127.0.0.1:4780${path}`, { ...init, headers: { host: '127.0.0.1:4780', 'content-type': 'application/json', ...headers } });
+    createApi(storage().asDataStore()).request(`http://127.0.0.1:4780${path}`, { ...init, headers: { host: '127.0.0.1:4780', 'content-type': 'application/json', ...headers } });
   const put = (data: unknown, baseRevision: number | null) =>
     call('/api/data', { method: 'PUT', body: JSON.stringify({ data, baseRevision }) });
 
@@ -186,11 +186,22 @@ describe('API', () => {
   });
 
   it('reads and sets the mirror folder', async () => {
-    expect(await (await call('/api/mirror')).json()).toEqual({ dir: null, copiedAt: null, error: null });
+    expect(await (await call('/api/mirror')).json()).toEqual({ supported: true, dir: null, copiedAt: null, error: null });
     const refused = await call('/api/mirror', { method: 'PUT', body: JSON.stringify({ dir: 'copies' }) });
     expect(refused.status).toBe(400);
     expect(((await refused.json()) as { error: string }).error).toBe('invalid-mirror');
     expect((await call('/api/mirror', { method: 'PUT', body: JSON.stringify({ dir: null }) })).status).toBe(200);
+  });
+
+  it('reports the mirror as unsupported when the store has none', async () => {
+    const { mirror: _mirror, ...bare } = storage().asDataStore();
+    const api = createApi(bare);
+    const headers = { host: '127.0.0.1:4780', 'content-type': 'application/json' };
+    const get = await api.request('http://127.0.0.1:4780/api/mirror', { headers });
+    expect(await get.json()).toEqual({ supported: false, dir: null, copiedAt: null, error: null });
+    const put = await api.request('http://127.0.0.1:4780/api/mirror', { method: 'PUT', headers, body: JSON.stringify({ dir: null }) });
+    expect(put.status).toBe(404);
+    expect(((await put.json()) as { error: string }).error).toBe('not-found');
   });
 
   it('answers 404 to unknown endpoints', async () => {

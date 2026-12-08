@@ -10,7 +10,7 @@ const port = Number(process.env.FINPLAN_PORT ?? 4780);
 const dataDir = process.env.FINPLAN_DIR ?? join(homedir(), '.finplan');
 const webDir = join(import.meta.dirname, '..', '..', 'dist', 'web');
 
-const app = createApi(new Storage(dataDir));
+const app = createApi(new Storage(dataDir).asDataStore());
 
 if (existsSync(webDir)) {
   const root = relative(process.cwd(), webDir) || '.';
