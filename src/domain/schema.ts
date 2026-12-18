@@ -25,6 +25,8 @@ export const categorySchema = z.object({
   archived: z.boolean().optional(),
   /** The amount of a month is entered as named lines (one-off income or spending) instead of one figure. */
   itemised: z.boolean().optional(),
+  /** Each month's amount is the previous month's pay, so the yearly growth lands in February. */
+  paidMonthAfter: z.boolean().optional(),
 });
 
 export const assetSchema = z.object({

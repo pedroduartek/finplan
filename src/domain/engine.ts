@@ -169,8 +169,8 @@ function projectWith(data: FinplanData, scenarioId: string, repayments: Repaymen
   const results: MonthResult[] = [];
 
   for (const month of monthRange(start, end)) {
-    const isJanuary = monthOfYear(month) === 1;
     for (const category of data.categories) {
+      const isGrowthMonth = monthOfYear(month) === (category.paidMonthAfter ? 2 : 1);
       const rule = rulesByMonth.get(`${category.id}|${month}`);
       if (rule?.growsWithInflation !== undefined) {
         withInflation[category.id] = rule.growsWithInflation;
@@ -178,7 +178,7 @@ function projectWith(data: FinplanData, scenarioId: string, repayments: Repaymen
       } else if (rule?.annualGrowth !== undefined) growthRate[category.id] = rule.annualGrowth;
       if (rule?.monthlyAmount !== undefined) {
         base[category.id] = rule.monthlyAmount;
-      } else if (isJanuary && base[category.id] !== undefined) {
+      } else if (isGrowthMonth && base[category.id] !== undefined) {
         const inflation = withInflation[category.id] ? inflationOf(data, month) : 0;
         base[category.id] = base[category.id]! * (1 + inflation + (growthRate[category.id] ?? 0));
       }

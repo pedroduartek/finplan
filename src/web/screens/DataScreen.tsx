@@ -1,4 +1,4 @@
-import { mdiArchiveOutline, mdiFormatListBulleted, mdiBackupRestore, mdiDeleteOutline, mdiDownload, mdiFolderSyncOutline, mdiPlus, mdiUpload } from '@mdi/js';
+import { mdiArchiveOutline, mdiCalendarArrowRight, mdiFormatListBulleted, mdiBackupRestore, mdiDeleteOutline, mdiDownload, mdiFolderSyncOutline, mdiPlus, mdiUpload } from '@mdi/js';
 import { useEffect, useState } from 'react';
 import { newId } from '../../domain/operations';
 import type { Asset, Category, FinplanData } from '../../domain/schema';
@@ -243,7 +243,7 @@ function CategoriesCard() {
               {data.categories.map((category) => (
                 <tr key={category.id} className={category.archived ? 'muted' : ''}>
                   <td><TextInput label={`Nome de ${category.name}`} value={category.name} width={240} onCommit={(name) => change(category.id, (c) => ({ ...c, name }), 'Nome alterado.')} /></td>
-                  <td>{KIND_LABELS[category.kind]} {category.archived && <span className="badge">Arquivada</span>}</td>
+                  <td>{KIND_LABELS[category.kind]} {category.archived && <span className="badge">Arquivada</span>} {category.paidMonthAfter && <span className="badge">Aumenta em fevereiro</span>}</td>
                   <td>
                     {category.kind === 'expense' && (
                       <select aria-label={`Grupo de ${category.name}`} value={category.group ?? ''} disabled={saving}
@@ -267,6 +267,12 @@ function CategoriesCard() {
                       <Button variant="quiet" icon={mdiFormatListBulleted} disabled={saving} title="Com linhas, cada valor do mês é escrito com uma descrição e a categoria soma-os."
                         onClick={() => change(category.id, (c) => { const { itemised: _itemised, ...rest } = c; return c.itemised ? rest : { ...rest, itemised: true }; }, category.itemised ? 'A categoria volta a ter um só valor por mês.' : 'A categoria passa a ter linhas com descrição.')}>
                         {category.itemised ? 'Um só valor' : 'Detalhar por linhas'}
+                      </Button>
+                    )}
+                    {category.kind === 'income' && (
+                      <Button variant="quiet" icon={mdiCalendarArrowRight} disabled={saving} title="Para um ordenado: o valor de cada mês é o recibo do mês anterior, por isso o aumento anual entra em fevereiro."
+                        onClick={() => change(category.id, (c) => { const { paidMonthAfter: _paid, ...rest } = c; return c.paidMonthAfter ? rest : { ...rest, paidMonthAfter: true }; }, category.paidMonthAfter ? 'O aumento anual volta a entrar em janeiro.' : 'O aumento anual passa a entrar em fevereiro.')}>
+                        {category.paidMonthAfter ? 'Aumento em janeiro' : 'Aumento em fevereiro'}
                       </Button>
                     )}
                     <Button variant="quiet" icon={mdiArchiveOutline} disabled={saving}

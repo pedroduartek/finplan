@@ -66,6 +66,16 @@ describe('project', () => {
     expect(at(data, '2028-01').amounts.salary).toBeCloseTo(2420, 9);
   });
 
+  it('grows a category paid the month after in February, when the January pay first lands', () => {
+    const data = smallData();
+    data.categories[0] = { ...data.categories[0]!, paidMonthAfter: true };
+    expect(at(data, '2027-01').amounts.salary).toBe(2000);
+    expect(at(data, '2027-02').amounts.salary).toBeCloseTo(2200, 9);
+    expect(at(data, '2028-01').amounts.salary).toBeCloseTo(2200, 9);
+    expect(at(data, '2028-02').amounts.salary).toBeCloseTo(2420, 9);
+    expect(at(data, '2027-01').amounts.food).toBeCloseTo(840, 9);
+  });
+
   it('grows with the inflation of each year when a rule says so', () => {
     const data = smallData();
     data.settings = { ...data.settings, inflation: 0.02, inflationByYear: { '2027': 0.03 } };

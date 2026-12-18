@@ -135,7 +135,7 @@ function RulesSection({ data, scenario, parent, defaultFrom, save, saving }: Sec
   return (
     <Card
       title="Orçamento mensal"
-      hint="Cada regra fixa o valor mensal de uma categoria a partir de um mês. O crescimento é aplicado em cada janeiro seguinte. Para mudar o ritmo a meio, acrescente uma regra só com o novo crescimento. Uma categoria pode acompanhar a inflação definida no ecrã Dados."
+      hint="Cada regra fixa o valor mensal de uma categoria a partir de um mês. O crescimento é aplicado em cada janeiro seguinte, ou em fevereiro numa categoria recebida no mês seguinte (ecrã Dados). Para mudar o ritmo a meio, acrescente uma regra só com o novo crescimento. Uma categoria pode acompanhar a inflação definida no ecrã Dados."
       actions={<Button icon={mdiPlus} onClick={() => { setError(null); setDraft({ categoryId: data.categories[0]?.id ?? '', from: defaultFrom }); }} disabled={data.categories.length === 0}>Nova regra</Button>}
     >
       {rows.length === 0 ? <Empty>Sem regras. Sem elas, os meses futuros ficam a zero.</Empty> : (
