@@ -5,6 +5,8 @@ dist/
 # Financial data never belongs in this repository
 *.xlsx
 finplan.json
+finplan-*.json
+parity*.json
 /data/
 .wrangler/
 .dev.vars
